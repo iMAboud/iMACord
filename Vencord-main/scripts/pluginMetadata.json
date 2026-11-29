@@ -1503,6 +1503,14 @@
     "voicereconnect": {
       "source": "imcord",
       "addedAt": 1790936165
+    },
+    "waterreminder": {
+      "source": "imcord",
+      "addedAt": 1795994720
+    },
+    "💧 قطرة ماء ناعمة": {
+      "source": "imcord",
+      "addedAt": 1795994720
     }
   }
 }
