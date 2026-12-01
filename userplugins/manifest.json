@@ -1,40 +1,40 @@
 {
-  "version": "v1.0.112",
-  "updatedAt": "2026-11-29T23:26:08.441Z",
+  "version": "v1.0.116",
+  "updatedAt": "2026-12-01T12:04:57.663Z",
   "installer": {
     "gui": {
       "codeHash": "d77c4106a4fe954fa41ab79d2bd4a6ca5354994a4ceb47a5784ca5d4a0c61615",
-      "hash": "43983214a62ee77d918eace41e7813ffb025e4b5642115c571fd3036469b1bac",
-      "size": 4491776,
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/iMCord.exe"
+      "hash": "3dbbfa67b27ea0f8f79330e253caee9209917a893fb2a80ba62de72c4c1ded03",
+      "size": 4506624,
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/iMCord.exe"
     },
     "cli": {
       "codeHash": "9df1029bbc36a6caaf81d2a7da0932b3c0ead97f1aaefe509f3325bcdd075ebc",
-      "hash": "3c8dd23905d35fa7b1e29d9d7288cfb346e4b91b16dbfd327e894909e772645b",
-      "size": 4457472,
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/iMCordCLI.exe"
+      "hash": "8f0645d6c04e023353d68ab32ca950b08ee3eab32c6d044af13ce021499a2d87",
+      "size": 4472320,
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/iMCordCLI.exe"
     }
   },
   "dist": {
     "renderer.js": {
-      "hash": "f697b20d915304a8c3c0ccb7aceea1e974b3b4b00e359971f068c14a14797f18",
+      "hash": "2682cc7db01cef6042ba0c8d4eb08d767328eb11011ec3a1a37a4bf26dc9e3eb",
       "size": 5202138,
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/renderer.js"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/renderer.js"
     },
     "renderer.css": {
       "hash": "b89d3a0fa26b074626bdc7476a184b9846bc032c74a8029ee0121d89c8ced3c8",
       "size": 205126,
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/renderer.css"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/renderer.css"
     },
     "patcher.js": {
-      "hash": "6a9639b3094710c1976fac36f5c2675a5656c831dfed18070a155aea476ee836",
+      "hash": "8ec1f12381ae0e5143b3e44b73f7f0c84430c5f686c6e263a9d5a79fc70839cc",
       "size": 79176,
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/patcher.js"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/patcher.js"
     },
     "preload.js": {
-      "hash": "d40becf09b540c44c2d232683effc7674647dee4c5004667f8096c6874960eb3",
+      "hash": "c25c17b00e81b717891e33e3b319fc8417f8a0f609661684d50b9eb34ba512c1",
       "size": 2674,
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/preload.js"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/preload.js"
     }
   },
   "plugins": {
@@ -44,7 +44,7 @@
       "author": "iiMBdr",
       "commit": "a7831b5",
       "message": "Add files via upload",
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/CustomFont.js"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/CustomFont.js"
     },
     "elementHider.js": {
       "hash": "aaa5e04420935e04845a7ca003f800b1903cffca71b4d7dc902b5b7d3ff1f191",
@@ -52,7 +52,7 @@
       "author": "iiMBdr",
       "commit": "e90f0d0",
       "message": "fix: resolve black screen on startup (ElementHider root container wildcard, proxyLazy, NoTrack, & BetterSettings)",
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/elementHider.js"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/elementHider.js"
     },
     "iMAMenu.js": {
       "hash": "5e1b9b6d389abccca38dbd41be13d9c43855b1f4b7ed6bd6092fa33ad23e5c85",
@@ -60,7 +60,7 @@
       "author": "iiMBdr",
       "commit": "6c1469e",
       "message": "fix: upgrade Vencord core to v1.15.16 (Rspack fix), harden ElementHider/iMAMenu & add auto-sync",
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/iMAMenu.js"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/iMAMenu.js"
     },
     "MBdm.js": {
       "hash": "b94455310ad5dda20d120cd60f473adfa464fab3838711becbc63161ebd44743",
@@ -68,7 +68,15 @@
       "author": "iiMBdr",
       "commit": "76430aa",
       "message": "Update MBdm.js",
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/MBdm.js"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/MBdm.js"
+    },
+    "MessageArchive.js": {
+      "hash": "4f17c8d88438e020e5ba1e4929bb4ddec857f019b5601d50aad1c8d8614a18f9",
+      "size": 63461,
+      "author": "Dnxto",
+      "commit": "06bca01",
+      "message": "feat(userplugins): add MessageArchive plugin",
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/MessageArchive.js"
     },
     "MultiStreamPopout.js": {
       "hash": "478e0dfe5f829954d1f75f6ebd441c8d2a94a9e1c99050bcba9132be2f698df6",
@@ -76,7 +84,7 @@
       "author": "iMAboud",
       "commit": "36c767f",
       "message": "feat: restrict default plugin auto-enablement to whitelist",
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/MultiStreamPopout.js"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/MultiStreamPopout.js"
     },
     "VoiceReconnect.js": {
       "hash": "cb0d4f400c29e9ce1295f260c6b185a7c01c3a673142bb5ada1544d35fc53b26",
@@ -84,7 +92,7 @@
       "author": "F2isalq",
       "commit": "222cac7",
       "message": "Update VoiceReconnect.js",
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/VoiceReconnect.js"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/VoiceReconnect.js"
     },
     "WaterReminder.js": {
       "hash": "8fbd442e595bc4cdeafda48cf834b18a4ab0512293c455a1b166ea96d8ab6eff",
@@ -92,7 +100,7 @@
       "author": "Dnxto",
       "commit": "ffb4fd7",
       "message": "feat(userplugins): add WaterReminder plugin",
-      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.112/WaterReminder.js"
+      "url": "https://github.com/iMAboud/iMACord/releases/download/v1.0.116/WaterReminder.js"
     }
   },
   "removedPlugins": [
