@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -9,10 +10,32 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
+using Microsoft.Win32;
 using Org.Brotli.Dec;
 
 namespace VencordInstaller
 {
+    public class GpuProfile
+    {
+        public string Name { get; set; }
+        public uint VendorId { get; set; }
+        public string VendorName { get; set; }
+        public uint DeviceId { get; set; }
+        public long VramMb { get; set; }
+        public bool IsIntegrated { get; set; }
+        public string TierId { get; set; }
+        public string TierLabel { get; set; }
+        public int EncodeEngines { get; set; }
+        public string Mode { get; set; }
+        public string VideoCodec { get; set; }
+        public string FallbackVideoCodec { get; set; }
+        public string AudioCodec { get; set; }
+        public bool ForceCodec { get; set; }
+        public bool DisableNeuralUpscale { get; set; }
+        public bool DisableVsr { get; set; }
+        public string Summary { get; set; }
+    }
+
     public class PhoenixStatus
     {
         public bool IsPhoenixInstalled { get; set; }
@@ -29,6 +52,7 @@ namespace VencordInstaller
         private const string SunbirdReleasesBase = "https://github.com/sunbird-tools/sunbird/releases/latest/download";
         private const string FakeNitroUrl = "https://github.com/sunbird-tools/plugins/releases/latest/download/fakenitro.wasm";
         private const string DesktopThemesUrl = "https://assets.sunbird.tools/plugins/desktop-themes.wasm";
+        private const string StreamCodecSelectorUrl = "https://assets.sunbird.tools/plugins/stream-codec-selector.wasm";
         private const string PhoenixAumid = "com.discord.libdiscord";
 
         private static readonly string[] AccessGateExperiments = new string[]
@@ -203,7 +227,7 @@ namespace VencordInstaller
                 log("Installing Sunbird launcher & loader...");
                 InstallSunbird(platformKey, log);
 
-                log("Installing default plugins (FakeNitro, Desktop Themes, Quest Completer)...");
+                log("Installing default plugins (FakeNitro, Themes, Quest Completer, Stream Codec Selector & GPU Auto-Tuner)...");
                 InstallDefaultPlugins(log);
 
                 log("Creating unified Discord shortcuts (Desktop & Start Menu)...");
@@ -466,7 +490,774 @@ namespace VencordInstaller
             File.WriteAllText(questPath, QuestCompleterPluginSource, new UTF8Encoding(false));
             log("Installed Quest Completer plugin (enabled by default).");
 
-            EnsurePluginsEnabledInConfig(new string[] { "fakenitro", "desktop-themes", "quest-completer" });
+            EnsurePluginsEnabledInConfig(new string[] { "fakenitro", "desktop-themes", "quest-completer", "stream-codec-selector", "gpu-auto-tuner" });
+
+            OptimizePhoenixForGpu(log, "balanced");
+        }
+
+        // ==================== HARDWARE GPU DETECTION & AUTO-TUNER ====================
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DXGI_ADAPTER_DESC1
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string Description;
+            public uint VendorId;
+            public uint DeviceId;
+            public uint SubSysId;
+            public uint Revision;
+            public UIntPtr DedicatedVideoMemory;
+            public UIntPtr DedicatedSystemMemory;
+            public UIntPtr SharedSystemMemory;
+            public uint AdapterLuidLow;
+            public int AdapterLuidHigh;
+            public uint Flags;
+        }
+
+        [ComImport, Guid("29038f61-3839-4626-91fd-086879011a05"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IDXGIAdapter1
+        {
+            int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
+            int SetPrivateDataInterface(ref Guid Name, IntPtr pUnknown);
+            int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
+            int GetParent(ref Guid riid, out IntPtr ppParent);
+            int EnumOutputs(uint Output, out IntPtr ppOutput);
+            int GetDesc(IntPtr pDesc);
+            int CheckInterfaceSupport(ref Guid InterfaceName, out long pUMDVersion);
+            [PreserveSig]
+            int GetDesc1(out DXGI_ADAPTER_DESC1 pDesc);
+        }
+
+        [ComImport, Guid("770aae78-f26f-4dba-a829-253c83d1b387"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IDXGIFactory1
+        {
+            int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
+            int SetPrivateDataInterface(ref Guid Name, IntPtr pUnknown);
+            int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
+            int GetParent(ref Guid riid, out IntPtr ppParent);
+            int EnumAdapters(uint Adapter, out IntPtr ppAdapter);
+            int MakeWindowAssociation(IntPtr WindowHandle, uint Flags);
+            int GetWindowAssociation(out IntPtr pWindowHandle);
+            int CreateSwapChain(IntPtr pDevice, IntPtr pDesc, out IntPtr ppSwapChain);
+            int CreateSoftwareAdapter(IntPtr Module, out IntPtr ppAdapter);
+            [PreserveSig]
+            int EnumAdapters1(uint Adapter, [MarshalAs(UnmanagedType.Interface)] out IDXGIAdapter1 ppAdapter);
+            [PreserveSig]
+            int IsCurrent();
+        }
+
+        [DllImport("dxgi.dll")]
+        private static extern int CreateDXGIFactory1(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IDXGIFactory1 ppFactory);
+
+        private class RawGpuAdapter
+        {
+            public string Name;
+            public uint VendorId;
+            public uint DeviceId;
+            public long VramMb;
+            public bool IsSoftware;
+        }
+
+        private static List<RawGpuAdapter> EnumerateAdaptersDxgi()
+        {
+            List<RawGpuAdapter> list = new List<RawGpuAdapter>();
+            IDXGIFactory1 factory = null;
+            try
+            {
+                Guid factoryGuid = new Guid("770aae78-f26f-4dba-a829-253c83d1b387");
+                int hr = CreateDXGIFactory1(ref factoryGuid, out factory);
+                if (hr < 0 || factory == null) return list;
+
+                for (uint i = 0; i < 16; i++)
+                {
+                    IDXGIAdapter1 adapter = null;
+                    try
+                    {
+                        int ehr = factory.EnumAdapters1(i, out adapter);
+                        if (ehr < 0 || adapter == null) break;
+
+                        DXGI_ADAPTER_DESC1 desc;
+                        if (adapter.GetDesc1(out desc) >= 0)
+                        {
+                            string name = (desc.Description ?? "").Trim();
+                            bool isSw = ((desc.Flags & 2U) != 0) || desc.VendorId == 0x1414U ||
+                                        name.IndexOf("Microsoft Basic", StringComparison.OrdinalIgnoreCase) >= 0;
+                            long vramMb = (long)(desc.DedicatedVideoMemory.ToUInt64() / (1024UL * 1024UL));
+                            if (!string.IsNullOrEmpty(name))
+                            {
+                                list.Add(new RawGpuAdapter
+                                {
+                                    Name = name,
+                                    VendorId = desc.VendorId,
+                                    DeviceId = desc.DeviceId,
+                                    VramMb = vramMb,
+                                    IsSoftware = isSw
+                                });
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        if (adapter != null)
+                        {
+                            try { Marshal.ReleaseComObject(adapter); } catch { }
+                        }
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                if (factory != null)
+                {
+                    try { Marshal.ReleaseComObject(factory); } catch { }
+                }
+            }
+            return list;
+        }
+
+        private static List<RawGpuAdapter> EnumerateAdaptersRegistry()
+        {
+            List<RawGpuAdapter> list = new List<RawGpuAdapter>();
+            try
+            {
+                using (RegistryKey cls = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
+                {
+                    if (cls == null) return list;
+                    foreach (string sub in cls.GetSubKeyNames())
+                    {
+                        if (sub.Length != 4) continue;
+                        try
+                        {
+                            using (RegistryKey k = cls.OpenSubKey(sub))
+                            {
+                                if (k == null) continue;
+                                string name = Convert.ToString(k.GetValue("DriverDesc") ?? "").Trim();
+                                if (string.IsNullOrEmpty(name)) continue;
+
+                                uint vid = 0;
+                                string matchingId = Convert.ToString(k.GetValue("MatchingDeviceId") ?? "");
+                                int venIdx = matchingId.IndexOf("ven_", StringComparison.OrdinalIgnoreCase);
+                                if (venIdx >= 0 && venIdx + 8 <= matchingId.Length)
+                                {
+                                    uint.TryParse(matchingId.Substring(venIdx + 4, 4), System.Globalization.NumberStyles.HexNumber, null, out vid);
+                                }
+                                if (vid == 0)
+                                {
+                                    if (name.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0) vid = 0x10DEU;
+                                    else if (name.IndexOf("AMD", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("Radeon", StringComparison.OrdinalIgnoreCase) >= 0) vid = 0x1002U;
+                                    else if (name.IndexOf("Intel", StringComparison.OrdinalIgnoreCase) >= 0) vid = 0x8086U;
+                                }
+
+                                long vramMb = 0;
+                                object qwMem = k.GetValue("HardwareInformation.qwMemorySize");
+                                if (qwMem is long) vramMb = ((long)qwMem) / (1024L * 1024L);
+                                else if (qwMem is ulong) vramMb = (long)(((ulong)qwMem) / (1024UL * 1024UL));
+                                else
+                                {
+                                    object dwMem = k.GetValue("HardwareInformation.MemorySize");
+                                    if (dwMem is int) vramMb = ((uint)(int)dwMem) / (1024L * 1024L);
+                                    else if (dwMem is byte[] && ((byte[])dwMem).Length >= 4)
+                                        vramMb = BitConverter.ToUInt32((byte[])dwMem, 0) / (1024L * 1024L);
+                                }
+
+                                bool isSw = vid == 0x1414U || name.IndexOf("Microsoft Basic", StringComparison.OrdinalIgnoreCase) >= 0;
+                                list.Add(new RawGpuAdapter
+                                {
+                                    Name = name,
+                                    VendorId = vid,
+                                    DeviceId = 0,
+                                    VramMb = vramMb,
+                                    IsSoftware = isSw
+                                });
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+            return list;
+        }
+
+        private static bool IsLikelyIntegrated(RawGpuAdapter a)
+        {
+            if (a == null) return true;
+            string u = (a.Name ?? "").ToUpperInvariant();
+            if (a.VendorId == 0x8086U)
+            {
+                bool discreteArc = (u.Contains("ARC A") || u.Contains("ARC B") || u.Contains("ARC PRO")) && a.VramMb >= 3072;
+                return !discreteArc;
+            }
+            if (a.VendorId == 0x1002U)
+            {
+                if (u.Contains("RADEON(TM) GRAPHICS") || u.Contains("RADEON GRAPHICS") || u.Contains("VEGA 8") || u.Contains("VEGA 7") || u.Contains("VEGA 11") || u.Contains("780M") || u.Contains("760M") || u.Contains("680M") || u.Contains("890M"))
+                    return true;
+                if (a.VramMb > 0 && a.VramMb <= 1024 && !u.Contains("RX "))
+                    return true;
+            }
+            return false;
+        }
+
+        private static long ScoreAdapter(RawGpuAdapter a)
+        {
+            if (a == null || a.IsSoftware) return -1;
+            long score = a.VramMb;
+            bool igpu = IsLikelyIntegrated(a);
+            if (!igpu) score += 100000;
+            if (a.VendorId == 0x10DEU) score += 20000;
+            else if (a.VendorId == 0x1002U && !igpu) score += 15000;
+            else if (a.VendorId == 0x8086U && !igpu) score += 12000;
+            return score;
+        }
+
+        public static string NormalizeGpuMode(string mode)
+        {
+            string m = (mode ?? "").Trim().ToLowerInvariant();
+            if (m == "ultra" || m == "quality" || m == "av1") return "ultra";
+            if (m == "low-gpu" || m == "low" || m == "performance" || m == "h264") return "low-gpu";
+            return "balanced";
+        }
+
+        public static GpuProfile DetectPrimaryGpu(string mode = "balanced")
+        {
+            string normMode = NormalizeGpuMode(mode);
+            List<RawGpuAdapter> adapters = EnumerateAdaptersDxgi();
+            if (adapters.Count == 0)
+                adapters = EnumerateAdaptersRegistry();
+
+            RawGpuAdapter best = null;
+            long bestScore = -1;
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                long sc = ScoreAdapter(adapters[i]);
+                if (sc > bestScore)
+                {
+                    bestScore = sc;
+                    best = adapters[i];
+                }
+            }
+
+            if (best == null)
+            {
+                return new GpuProfile
+                {
+                    Name = "Generic / Unknown GPU",
+                    VendorId = 0,
+                    VendorName = "Unknown",
+                    DeviceId = 0,
+                    VramMb = 0,
+                    IsIntegrated = true,
+                    TierId = "generic-fallback",
+                    TierLabel = "Generic GPU (Safe Low-Load Profile)",
+                    EncodeEngines = 1,
+                    Mode = normMode,
+                    VideoCodec = "H264",
+                    FallbackVideoCodec = "none",
+                    AudioCodec = "opus",
+                    ForceCodec = false,
+                    DisableNeuralUpscale = true,
+                    DisableVsr = true,
+                    Summary = "No hardware GPU adapter reported; using safe H.264 profile to avoid software encode spikes."
+                };
+            }
+
+            return ClassifyGpu(best, normMode);
+        }
+
+        private static GpuProfile ClassifyGpu(RawGpuAdapter gpu, string mode)
+        {
+            string name = gpu.Name ?? "Unknown GPU";
+            string u = name.ToUpperInvariant();
+            bool igpu = IsLikelyIntegrated(gpu);
+
+            GpuProfile p = new GpuProfile
+            {
+                Name = name,
+                VendorId = gpu.VendorId,
+                DeviceId = gpu.DeviceId,
+                VramMb = gpu.VramMb,
+                IsIntegrated = igpu,
+                Mode = mode,
+                AudioCodec = "opus",
+                EncodeEngines = 1,
+                ForceCodec = false,
+                DisableNeuralUpscale = false,
+                DisableVsr = false
+            };
+
+            if (gpu.VendorId == 0x10DEU || u.Contains("NVIDIA") || u.Contains("GEFORCE") || u.Contains("QUADRO") || u.Contains("RTX ") || u.Contains("GTX "))
+            {
+                p.VendorName = "NVIDIA";
+
+                bool isDualNvencAv1 =
+                    u.Contains("RTX 5090") || u.Contains("RTX 5080") || u.Contains("RTX 5070 TI") ||
+                    u.Contains("RTX 4090") || u.Contains("RTX 4080") || u.Contains("RTX 4070 TI") ||
+                    u.Contains("RTX 6000 ADA") || u.Contains("RTX 5000 ADA") || u.Contains("L40");
+
+                bool isSingleNvencAv1 = !isDualNvencAv1 && (
+                    u.Contains("RTX 5070") || u.Contains("RTX 5060") || u.Contains("RTX 5050") ||
+                    u.Contains("RTX 4070") || u.Contains("RTX 4060") || u.Contains("RTX 4050") ||
+                    u.Contains("RTX 4000 ADA") || u.Contains("RTX 3500 ADA") || u.Contains("RTX 3000 ADA") ||
+                    u.Contains("RTX 2000 ADA") || u.Contains("ADA GENERATION") || u.Contains(" L4"));
+
+                bool isAmpereOrTuringHevc = !isDualNvencAv1 && !isSingleNvencAv1 && (
+                    u.Contains("RTX 30") || u.Contains("RTX 20") ||
+                    u.Contains("GTX 1660") || u.Contains("GTX 1650 SUPER") ||
+                    u.Contains("RTX A") || u.Contains("QUADRO RTX") || u.Contains("T1000") || u.Contains("T2000"));
+
+                if (isDualNvencAv1)
+                {
+                    p.TierId = "nvidia-dual-nvenc-av1";
+                    p.TierLabel = "NVIDIA Ada/Blackwell (Dual NVENC | HW AV1)";
+                    p.EncodeEngines = 2;
+                    if (mode == "low-gpu")
+                    {
+                        p.VideoCodec = "H265";
+                        p.FallbackVideoCodec = "H264";
+                        p.Summary = "Dual NVENC GPU in low-GPU mode: H.265 gives crisp quality with minimal NVENC utilization.";
+                    }
+                    else
+                    {
+                        p.VideoCodec = "AV1";
+                        p.FallbackVideoCodec = "H265";
+                        p.Summary = "Dual NVENC chips handle Phoenix AV1 P6 TwoPass effortlessly for near-lossless VMAF ~97 quality with zero gaming FPS drop.";
+                    }
+                }
+                else if (isSingleNvencAv1)
+                {
+                    p.TierId = "nvidia-single-nvenc-av1";
+                    p.TierLabel = "NVIDIA Ada/Blackwell (Single NVENC | HW AV1)";
+                    p.EncodeEngines = 1;
+                    if (mode == "ultra")
+                    {
+                        p.VideoCodec = "AV1";
+                        p.FallbackVideoCodec = "H265";
+                        p.Summary = "Ultra mode: AV1 uses dedicated NVENC ASIC (~25-30% Video Encode on P6 TwoPass, near-lossless VMAF ~97). Hide Self-Preview to keep 3D under 1%.";
+                    }
+                    else if (mode == "low-gpu")
+                    {
+                        p.VideoCodec = "H264";
+                        p.FallbackVideoCodec = "none";
+                        p.ForceCodec = true;
+                        p.Summary = "Minimum GPU mode: hardware NVENC H.264 for the lowest possible encode latency and GPU load.";
+                    }
+                    else
+                    {
+                        p.VideoCodec = "H265";
+                        p.FallbackVideoCodec = "H264";
+                        p.Summary = "Single-NVENC Ada balanced profile: H.265 (HEVC) eliminates the ~30% AV1 P6 TwoPass spike while preserving sharp 1080p60 quality.";
+                    }
+                }
+                else if (isAmpereOrTuringHevc)
+                {
+                    p.TierId = "nvidia-turing-ampere";
+                    p.TierLabel = "NVIDIA RTX 20/30 / GTX 16 (NVENC HEVC | No HW AV1)";
+                    p.EncodeEngines = 1;
+                    if (mode == "low-gpu")
+                    {
+                        p.VideoCodec = "H264";
+                        p.FallbackVideoCodec = "none";
+                        p.ForceCodec = true;
+                        p.Summary = "Minimum GPU mode: NVENC H.264 keeps encoder overhead minimal during heavy gaming.";
+                    }
+                    else
+                    {
+                        p.VideoCodec = "H265";
+                        p.FallbackVideoCodec = "H264";
+                        p.Summary = "No hardware AV1 encoder on RTX 20/30: H.265 (HEVC) prevents software AV1 fallback and delivers sharp NVENC quality at low GPU load.";
+                    }
+                }
+                else
+                {
+                    p.TierId = "nvidia-legacy";
+                    p.TierLabel = "NVIDIA GTX 10/9 / Legacy NVENC";
+                    p.EncodeEngines = 1;
+                    p.VideoCodec = "H264";
+                    p.FallbackVideoCodec = "none";
+                    p.ForceCodec = true;
+                    p.DisableNeuralUpscale = true;
+                    p.DisableVsr = true;
+                    p.Summary = "Legacy NVIDIA profile: forces hardware NVENC H.264 and disables neural/VSR shaders to keep GPU load minimal.";
+                }
+            }
+            else if (gpu.VendorId == 0x1002U || u.Contains("AMD") || u.Contains("RADEON"))
+            {
+                p.VendorName = "AMD";
+                bool isRdna34Flagship = u.Contains("RX 7900") || u.Contains("RX 9070") || u.Contains("W7900") || u.Contains("W7800");
+                bool isRdna3Mid = !isRdna34Flagship && (u.Contains("RX 7800") || u.Contains("RX 7700") || u.Contains("RX 7600") || u.Contains("RX 9060") || u.Contains("W7700") || u.Contains("W7600"));
+                bool isRdna2Good = !isRdna34Flagship && !isRdna3Mid && (u.Contains("RX 6950") || u.Contains("RX 6900") || u.Contains("RX 6800") || u.Contains("RX 6750") || u.Contains("RX 6700") || u.Contains("RX 6650") || u.Contains("RX 6600"));
+
+                if (igpu)
+                {
+                    p.TierId = "amd-igpu";
+                    p.TierLabel = "AMD Integrated Radeon Graphics";
+                    p.VideoCodec = "H264";
+                    p.FallbackVideoCodec = "none";
+                    p.ForceCodec = true;
+                    p.DisableNeuralUpscale = true;
+                    p.DisableVsr = true;
+                    p.Summary = "AMD iGPU profile: forces lightweight H.264 AMF encode and disables extra GPU upscaling shaders.";
+                }
+                else if (isRdna34Flagship)
+                {
+                    p.TierId = "amd-rdna34-flagship";
+                    p.TierLabel = "AMD RDNA 3/4 Flagship (AMF HW AV1)";
+                    p.DisableVsr = true;
+                    if (mode == "low-gpu")
+                    {
+                        p.VideoCodec = "H265";
+                        p.FallbackVideoCodec = "H264";
+                        p.Summary = "Low-GPU AMF profile: uses hardware H.265 for fast low-load encoding.";
+                    }
+                    else
+                    {
+                        p.VideoCodec = "AV1";
+                        p.FallbackVideoCodec = "H265";
+                        p.Summary = "RDNA 3/4 flagship hardware AV1 AMF encoder delivers crisp high-bitrate quality with low 3D overhead.";
+                    }
+                }
+                else if (isRdna3Mid)
+                {
+                    p.TierId = "amd-rdna3-mid";
+                    p.TierLabel = "AMD RDNA 3 (AMF HW AV1/HEVC)";
+                    p.DisableVsr = true;
+                    if (mode == "ultra")
+                    {
+                        p.VideoCodec = "AV1";
+                        p.FallbackVideoCodec = "H265";
+                        p.Summary = "Ultra mode: RDNA 3 hardware AV1 AMF encoding for maximum stream clarity.";
+                    }
+                    else if (mode == "low-gpu")
+                    {
+                        p.VideoCodec = "H264";
+                        p.FallbackVideoCodec = "none";
+                        p.ForceCodec = true;
+                        p.Summary = "Low-GPU AMF profile: lightweight H.264 encode.";
+                    }
+                    else
+                    {
+                        p.VideoCodec = "H265";
+                        p.FallbackVideoCodec = "H264";
+                        p.Summary = "Balanced RDNA 3 profile: hardware AMF H.265 keeps GPU usage low with crisp visual quality.";
+                    }
+                }
+                else if (isRdna2Good)
+                {
+                    p.TierId = "amd-rdna2";
+                    p.TierLabel = "AMD RDNA 2 (AMF HEVC | No HW AV1)";
+                    p.DisableVsr = true;
+                    p.VideoCodec = (mode == "low-gpu") ? "H264" : "H265";
+                    p.FallbackVideoCodec = (mode == "low-gpu") ? "none" : "H264";
+                    p.ForceCodec = (mode == "low-gpu");
+                    p.Summary = "AMD RDNA 2 profile: uses hardware AMF H.265/H.264 and avoids software AV1 fallback.";
+                }
+                else
+                {
+                    p.TierId = "amd-legacy";
+                    p.TierLabel = "AMD Legacy / Entry GPU";
+                    p.VideoCodec = "H264";
+                    p.FallbackVideoCodec = "none";
+                    p.ForceCodec = true;
+                    p.DisableNeuralUpscale = true;
+                    p.DisableVsr = true;
+                    p.Summary = "Entry/Legacy AMD profile: forces lightweight H.264 and disables upscaling shaders to prevent GPU spikes.";
+                }
+            }
+            else if (gpu.VendorId == 0x8086U || u.Contains("INTEL"))
+            {
+                p.VendorName = "Intel";
+                if (!igpu)
+                {
+                    p.TierId = "intel-arc-discrete";
+                    p.TierLabel = "Intel Arc Discrete (Dual MFX | HW AV1)";
+                    p.EncodeEngines = 2;
+                    p.DisableVsr = true;
+                    if (mode == "low-gpu")
+                    {
+                        p.VideoCodec = "H265";
+                        p.FallbackVideoCodec = "H264";
+                        p.Summary = "Intel Arc low-GPU profile: hardware QSV H.265 for fast, low-power streaming.";
+                    }
+                    else
+                    {
+                        p.VideoCodec = "AV1";
+                        p.FallbackVideoCodec = "H265";
+                        p.Summary = "Intel Arc dual MFX hardware AV1 encoder delivers top quality with minimal 3D impact.";
+                    }
+                }
+                else
+                {
+                    p.TierId = "intel-igpu";
+                    p.TierLabel = "Intel Integrated Graphics (Quick Sync)";
+                    p.VideoCodec = "H264";
+                    p.FallbackVideoCodec = "none";
+                    p.ForceCodec = true;
+                    p.DisableNeuralUpscale = true;
+                    p.DisableVsr = true;
+                    p.Summary = "Intel iGPU profile: forces Quick Sync H.264 and disables extra GPU shaders to keep integrated GPU cool and responsive.";
+                }
+            }
+            else
+            {
+                p.VendorName = "Other";
+                p.TierId = "other-gpu";
+                p.TierLabel = "Standard Hardware GPU";
+                p.VideoCodec = "H264";
+                p.FallbackVideoCodec = "none";
+                p.DisableNeuralUpscale = true;
+                p.DisableVsr = true;
+                p.Summary = "Standard safe H.264 profile to keep GPU usage low and stable.";
+            }
+
+            return p;
+        }
+
+        public static GpuProfile OptimizePhoenixForGpu(Action<string> log = null, string mode = "balanced")
+        {
+            if (log == null) log = delegate(string s) { };
+            UpdaterCore.ConfigureNetworking();
+
+            GpuProfile profile = DetectPrimaryGpu(mode);
+            log(string.Format("Detected GPU: {0} ({1} MB VRAM) -> {2}", profile.Name, profile.VramMb, profile.TierLabel));
+            log(string.Format("Applying '{0}' profile: Video={1}, Fallback={2}, Audio={3}, Force={4}",
+                profile.Mode, profile.VideoCodec, profile.FallbackVideoCodec, profile.AudioCodec, profile.ForceCodec));
+
+            Directory.CreateDirectory(PhoenixPluginsDir);
+
+            // 1. Ensure Sunbird's native WASM stream-codec-selector plugin is installed
+            string codecPluginPath = Path.Combine(PhoenixPluginsDir, "stream-codec-selector.wasm");
+            if (UpdaterCore.GetLoopbackManifestUrl() == null)
+            {
+                try
+                {
+                    string codecTmp = codecPluginPath + ".tmp";
+                    DownloadFileWithSha256(StreamCodecSelectorUrl, codecTmp, 0, null);
+                    UpdaterCore.MoveOverwrite(codecTmp, codecPluginPath);
+                    log("Installed stream-codec-selector.wasm (native Phoenix codec controller).");
+                }
+                catch (Exception ex)
+                {
+                    if (File.Exists(codecPluginPath))
+                        log("Notice: Offline — keeping existing stream-codec-selector.wasm (" + ex.Message + ").");
+                    else
+                        log("Warning: Could not download stream-codec-selector.wasm: " + ex.Message);
+                }
+            }
+
+            // 2. Write gpu-auto-tuner.js with detected GPU hardware snapshot embedded
+            JavaScriptSerializer ser = new JavaScriptSerializer();
+            Dictionary<string, object> profileObj = new Dictionary<string, object>();
+            profileObj["gpuName"] = profile.Name;
+            profileObj["vendorName"] = profile.VendorName;
+            profileObj["vramMb"] = profile.VramMb;
+            profileObj["tierId"] = profile.TierId;
+            profileObj["tierLabel"] = profile.TierLabel;
+            profileObj["encodeEngines"] = profile.EncodeEngines;
+            profileObj["mode"] = profile.Mode;
+            profileObj["videoCodec"] = profile.VideoCodec;
+            profileObj["fallbackVideoCodec"] = profile.FallbackVideoCodec;
+            profileObj["audioCodec"] = profile.AudioCodec;
+            profileObj["forceCodec"] = profile.ForceCodec;
+            profileObj["summary"] = profile.Summary;
+
+            string profileJson = ser.Serialize(profileObj);
+            string tunerSource = InjectGpuProfileIntoPlugin(GpuAutoTunerPluginSource, profileJson);
+            string tunerPath = Path.Combine(PhoenixPluginsDir, "gpu-auto-tuner.js");
+            WriteAllTextAtomic(tunerPath, tunerSource);
+            log("Installed gpu-auto-tuner.js (Alt+G or /gpu inside Discord Phoenix).");
+
+            // 3. Safely update Sunbird plugins.json (preserving all existing user plugins & settings)
+            ApplyGpuProfileToPluginsJson(profile, log);
+
+            // 4. Safely optimize Phoenix device_prefs.json (disable AEC dump & debug logging; guard heavy shaders on weak/iGPU)
+            ApplyGpuProfileToDevicePrefs(profile, log);
+
+            log("GPU Auto-Tuner complete! Restart Discord Phoenix if it is currently running.");
+            return profile;
+        }
+
+        private static string InjectGpuProfileIntoPlugin(string template, string profileJson)
+        {
+            const string startMarker = "/*__IMCORD_GPU_PROFILE_START__*/";
+            const string endMarker = "/*__IMCORD_GPU_PROFILE_END__*/";
+            int s = template.IndexOf(startMarker, StringComparison.Ordinal);
+            int e = template.IndexOf(endMarker, StringComparison.Ordinal);
+            if (s >= 0 && e > s)
+            {
+                return template.Substring(0, s + startMarker.Length) + profileJson + template.Substring(e);
+            }
+            return template;
+        }
+
+        private static void WriteAllTextAtomic(string path, string content)
+        {
+            string dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                Directory.CreateDirectory(dir);
+            string tmp = path + ".imcord.tmp";
+            File.WriteAllText(tmp, content, new UTF8Encoding(false));
+            UpdaterCore.MoveOverwrite(tmp, path);
+        }
+
+        private static void ApplyGpuProfileToPluginsJson(GpuProfile profile, Action<string> log)
+        {
+            try
+            {
+                string sunbirdCfgDir = Path.Combine(PhoenixBaseDir, "sunbird");
+                Directory.CreateDirectory(sunbirdCfgDir);
+                string cfgPath = Path.Combine(sunbirdCfgDir, "plugins.json");
+
+                JavaScriptSerializer ser = new JavaScriptSerializer();
+                ser.MaxJsonLength = 10 * 1024 * 1024;
+                Dictionary<string, object> cfg = null;
+
+                if (File.Exists(cfgPath))
+                {
+                    try
+                    {
+                        cfg = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(cfgPath, Encoding.UTF8));
+                    }
+                    catch { }
+                }
+                if (cfg == null) cfg = new Dictionary<string, object>();
+
+                // Ensure enabled / disabled lists
+                List<object> enabled = new List<object>();
+                HashSet<string> enabledSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (cfg.ContainsKey("enabled") && cfg["enabled"] is ArrayList)
+                {
+                    foreach (object item in (ArrayList)cfg["enabled"])
+                    {
+                        string s = Convert.ToString(item);
+                        if (!string.IsNullOrEmpty(s) && enabledSet.Add(s)) enabled.Add(s);
+                    }
+                }
+                string[] requiredPlugins = new string[] { "stream-codec-selector", "gpu-auto-tuner" };
+                foreach (string req in requiredPlugins)
+                {
+                    if (enabledSet.Add(req)) enabled.Add(req);
+                }
+                cfg["enabled"] = enabled;
+
+                if (cfg.ContainsKey("disabled") && cfg["disabled"] is ArrayList)
+                {
+                    List<object> keptDisabled = new List<object>();
+                    foreach (object item in (ArrayList)cfg["disabled"])
+                    {
+                        string s = Convert.ToString(item);
+                        if (string.Equals(s, "stream-codec-selector", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(s, "gpu-auto-tuner", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+                        keptDisabled.Add(item);
+                    }
+                    cfg["disabled"] = keptDisabled;
+                }
+                else if (!cfg.ContainsKey("disabled"))
+                {
+                    cfg["disabled"] = new List<object>();
+                }
+
+                // Unlock Experiments/Staff tab in Sunbird so users can toggle Phoenix GPU experiments if desired
+                if (!cfg.ContainsKey("staff"))
+                    cfg["staff"] = true;
+
+                Dictionary<string, object> settings = cfg.ContainsKey("settings") ? cfg["settings"] as Dictionary<string, object> : null;
+                if (settings == null)
+                {
+                    settings = new Dictionary<string, object>();
+                    cfg["settings"] = settings;
+                }
+
+                // Sync stream-codec-selector settings
+                Dictionary<string, object> codecSettings = settings.ContainsKey("stream-codec-selector")
+                    ? settings["stream-codec-selector"] as Dictionary<string, object>
+                    : null;
+                if (codecSettings == null)
+                {
+                    codecSettings = new Dictionary<string, object>();
+                    settings["stream-codec-selector"] = codecSettings;
+                }
+                codecSettings["videoCodec"] = profile.VideoCodec;
+                codecSettings["fallbackVideoCodec"] = profile.FallbackVideoCodec;
+                codecSettings["audioCodec"] = profile.AudioCodec;
+                codecSettings["forceCodec"] = profile.ForceCodec;
+
+                // Sync gpu-auto-tuner settings
+                Dictionary<string, object> tunerSettings = settings.ContainsKey("gpu-auto-tuner")
+                    ? settings["gpu-auto-tuner"] as Dictionary<string, object>
+                    : null;
+                if (tunerSettings == null)
+                {
+                    tunerSettings = new Dictionary<string, object>();
+                    settings["gpu-auto-tuner"] = tunerSettings;
+                }
+                string codecLabel = profile.VideoCodec +
+                    (profile.FallbackVideoCodec != "none" ? (" / fallback " + profile.FallbackVideoCodec) : "") +
+                    " (" + profile.AudioCodec + ")" +
+                    (profile.ForceCodec ? " [forced]" : "");
+                tunerSettings["detectedGpu"] = profile.Name;
+                tunerSettings["gpuTier"] = profile.TierLabel;
+                tunerSettings["activeCodec"] = codecLabel;
+                tunerSettings["presetMode"] = profile.Mode;
+                if (!tunerSettings.ContainsKey("unlockStreamQuality"))
+                    tunerSettings["unlockStreamQuality"] = true;
+                if (!tunerSettings.ContainsKey("startupNotice"))
+                    tunerSettings["startupNotice"] = false;
+
+                WriteAllTextAtomic(cfgPath, ser.Serialize(cfg));
+                log("Updated Sunbird plugins.json with GPU-matched codec settings.");
+            }
+            catch (Exception ex)
+            {
+                log("Notice: Could not update Sunbird plugins.json: " + ex.Message);
+            }
+        }
+
+        private static void ApplyGpuProfileToDevicePrefs(GpuProfile profile, Action<string> log)
+        {
+            try
+            {
+                Directory.CreateDirectory(PhoenixBaseDir);
+                string prefsPath = Path.Combine(PhoenixBaseDir, "device_prefs.json");
+
+                JavaScriptSerializer ser = new JavaScriptSerializer();
+                ser.MaxJsonLength = 10 * 1024 * 1024;
+                Dictionary<string, object> prefs = null;
+
+                if (File.Exists(prefsPath))
+                {
+                    try
+                    {
+                        prefs = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(prefsPath, Encoding.UTF8));
+                    }
+                    catch
+                    {
+                        // Do not clobber an unreadable/locked device_prefs.json
+                        log("Notice: Skipped device_prefs.json (unreadable format).");
+                        return;
+                    }
+                }
+                if (prefs == null) prefs = new Dictionary<string, object>();
+
+                // Disable heavy continuous diagnostic dumps (saves disk I/O & CPU/GPU jitter)
+                prefs["libdiscord.voice.aec_dump"] = "false";
+                prefs["libdiscord.voice.debug_logging"] = "false";
+
+                if (profile.DisableNeuralUpscale)
+                    prefs["libdiscord.media.neural_upscale"] = "false";
+                if (profile.DisableVsr)
+                    prefs["libdiscord.media.video_super_resolution"] = "false";
+
+                WriteAllTextAtomic(prefsPath, ser.Serialize(prefs));
+                log("Optimized Discord Phoenix device_prefs.json (disabled AEC dump & debug log churn).");
+            }
+            catch (Exception ex)
+            {
+                log("Notice: Could not update device_prefs.json: " + ex.Message);
+            }
         }
 
         private static void EnsurePluginsEnabledInConfig(string[] pluginNames)
@@ -1793,6 +2584,240 @@ phoenix.commands.register({
 phoenix.onUnload(() => {
   stopRequested = true;
   closePanel();
+});
+";
+
+        // ==================== EMBEDDED GPU AUTO-TUNER PLUGIN ====================
+
+        private const string GpuAutoTunerPluginSource = @"// @description Hardware-aware GPU & stream codec auto-tuner for Discord Phoenix (by iMCord)
+// @version 1.0.0
+// @author iMCord
+
+const DEFAULT_PROFILE = /*__IMCORD_GPU_PROFILE_START__*/{""gpuName"":""Auto-Detect (run iMCord Optimize GPU)"",""vendorName"":""Unknown"",""vramMb"":0,""tierId"":""auto"",""tierLabel"":""Auto Profile"",""encodeEngines"":1,""mode"":""balanced"",""videoCodec"":""H265"",""fallbackVideoCodec"":""H264"",""audioCodec"":""opus"",""forceCodec"":false,""summary"":""Run 'Optimize GPU' in iMCord Installer to auto-tune Discord Phoenix for your exact GPU hardware.""}/*__IMCORD_GPU_PROFILE_END__*/;
+
+const EXPERIMENTS_CHECKLIST = [
+  ""2026-03-surface-direct-renderer -> Enabled (Direct D3D11 preview, removes 3D shader conversion)"",
+  ""2026-07-nvenc-reconstructed-frames -> Disabled / Treatment 0 (Stops NVENC VMAF recon overhead)"",
+  ""2026-11-screen-share-dtx -> Enabled (Near 0-1% GPU when screen is static)"",
+  ""2026-10-desktop-game-perf -> Enabled (Gaming & stream GPU scheduler optimization)"",
+  ""2026-07-reduce-leave-call-gpu -> Enabled (Releases GPU surfaces immediately after call)"",
+  ""2026-12-vmaf-on-the-gpu -> Disabled (Keep VMAF off GPU shaders)"",
+];
+
+let panel = null;
+let savedPos = null;
+let streamQualityHandle = null;
+
+function applyStreamQualityUnlock(enabled) {
+  if (streamQualityHandle) {
+    try { streamQualityHandle(); } catch {}
+    streamQualityHandle = null;
+  }
+  if (enabled && typeof phoenix.ui.unlockStreamQuality === ""function"") {
+    try {
+      streamQualityHandle = phoenix.ui.unlockStreamQuality();
+    } catch (err) {
+      phoenix.log.warn(""unlockStreamQuality unavailable: "" + String(err));
+    }
+  }
+}
+
+const settings = phoenix.settings.define({
+  infoNotice: {
+    type: ""notice"",
+    title: ""Detected GPU: "" + (DEFAULT_PROFILE.gpuName || ""Unknown GPU""),
+    description:
+      (DEFAULT_PROFILE.tierLabel || ""Auto Profile"") +
+      "" | Codec: "" + (DEFAULT_PROFILE.videoCodec || ""auto"") +
+      (DEFAULT_PROFILE.fallbackVideoCodec && DEFAULT_PROFILE.fallbackVideoCodec !== ""none""
+        ? "" (fallback: "" + DEFAULT_PROFILE.fallbackVideoCodec + "")""
+        : """") +
+      "" | Mode: "" + (DEFAULT_PROFILE.mode || ""balanced""),
+  },
+  detectedGpu: {
+    type: ""text"",
+    title: ""Detected GPU Hardware"",
+    description: ""Auto-detected by iMCord Beta via DXGI. Re-run 'Optimize GPU' in iMCord Installer after hardware changes."",
+    default: DEFAULT_PROFILE.gpuName || ""Not detected yet"",
+  },
+  gpuTier: {
+    type: ""text"",
+    title: ""Hardware Tier & Engine"",
+    description: ""Encoder architecture and hardware capability classification."",
+    default: DEFAULT_PROFILE.tierLabel || ""Auto"",
+  },
+  activeCodec: {
+    type: ""text"",
+    title: ""Applied Stream Codec Profile"",
+    description: ""Synced with stream-codec-selector. Change anytime in Settings -> Sunbird -> stream-codec-selector."",
+    default:
+      (DEFAULT_PROFILE.videoCodec || ""auto"") +
+      (DEFAULT_PROFILE.fallbackVideoCodec && DEFAULT_PROFILE.fallbackVideoCodec !== ""none""
+        ? "" -> "" + DEFAULT_PROFILE.fallbackVideoCodec
+        : """") +
+      "" / "" + (DEFAULT_PROFILE.audioCodec || ""opus"") +
+      (DEFAULT_PROFILE.forceCodec ? "" (forced)"" : """"),
+  },
+  presetMode: {
+    type: ""select"",
+    title: ""Target Tuning Profile"",
+    description: ""Reference profile applied by iMCord Installer. Re-run iMCord 'Optimize GPU' to switch system-wide codec & device_prefs."",
+    default: DEFAULT_PROFILE.mode || ""balanced"",
+    options: [
+      { value: ""balanced"", label: ""Balanced (Lowest 3D + Sharp Quality)"" },
+      { value: ""ultra"", label: ""Ultra Quality (AV1 / Max Fidelity)"" },
+      { value: ""low-gpu"", label: ""Minimum GPU (Lowest Encode Load)"" },
+    ],
+    onChange(mode) {
+      const cmd = ""iMCordCLI.exe -phoenix-optimize-gpu -gpu-mode "" + mode;
+      phoenix.ui.toast(""Selected "" + mode + "" - run 'Optimize GPU' in iMCord or: "" + cmd);
+      if (panel) panel.update({ title: ""iMCord GPU Auto-Tuner"", sections: buildSections() });
+    },
+  },
+  unlockStreamQuality: {
+    type: ""switch"",
+    title: ""Unlock Stream Quality (1080p / Source 60fps)"",
+    description: ""Unlocks high-resolution & 60fps Go Live options natively on Desktop Phoenix."",
+    default: true,
+    onChange(val) {
+      applyStreamQualityUnlock(val);
+    },
+  },
+  startupNotice: {
+    type: ""switch"",
+    title: ""Show Startup GPU Profile Toast"",
+    description: ""Briefly displays your active GPU tuning profile when Discord Phoenix starts."",
+    default: false,
+  },
+  openPanelBtn: {
+    type: ""button"",
+    title: ""Open GPU Auto-Tuner Panel"",
+    description: ""View GPU profile, low-3D tips, and recommended Experiments (shortcut: Alt+G or /gpu)"",
+    onPress() { openPanel(); },
+  },
+  copyExperimentsBtn: {
+    type: ""button"",
+    title: ""Copy Recommended Experiments Checklist"",
+    description: ""Copies the exact Phoenix Experiments names to toggle in Settings -> Experiments."",
+    onPress() { copyExperiments(); },
+  },
+});
+
+function copyExperiments() {
+  const text =
+    ""iMCord Phoenix GPU Experiments ("" + (settings.detectedGpu || DEFAULT_PROFILE.gpuName) + ""):\n"" +
+    EXPERIMENTS_CHECKLIST.map(function (line) { return ""- "" + line; }).join(""\n"");
+  try {
+    phoenix.ui.copy(text);
+    phoenix.ui.toast(""Copied Phoenix GPU Experiments checklist!"");
+  } catch (err) {
+    phoenix.log.error(""Clipboard copy failed: "" + String(err));
+  }
+}
+
+function copyRetuneCommand() {
+  const mode = settings.presetMode || DEFAULT_PROFILE.mode || ""balanced"";
+  const cmd = ""iMCordCLI.exe -phoenix-optimize-gpu -gpu-mode "" + mode;
+  try {
+    phoenix.ui.copy(cmd);
+    phoenix.ui.toast(""Copied: "" + cmd);
+  } catch (err) {
+    phoenix.log.error(""Clipboard copy failed: "" + String(err));
+  }
+}
+
+function buildSections() {
+  const gpu = settings.detectedGpu || DEFAULT_PROFILE.gpuName || ""Unknown GPU"";
+  const tier = settings.gpuTier || DEFAULT_PROFILE.tierLabel || ""Auto"";
+  const codec = settings.activeCodec || DEFAULT_PROFILE.videoCodec || ""auto"";
+  const mode = settings.presetMode || DEFAULT_PROFILE.mode || ""balanced"";
+  const vram = DEFAULT_PROFILE.vramMb ? ("" | "" + Math.round(DEFAULT_PROFILE.vramMb / 1024 * 10) / 10 + "" GB VRAM"") : """";
+  const note = DEFAULT_PROFILE.summary || ""Auto-tuned codec & device_prefs for lowest 3D GPU overhead and sharp stream quality."";
+
+  return [
+    {
+      type: ""text"",
+      text: ""GPU: "" + gpu + vram + ""\nTier: "" + tier + ""\nCodec: "" + codec + "" ["" + mode + ""]"",
+    },
+    {
+      type: ""text"",
+      text: note + ""\n\nTip: Right-click your stream preview -> Hide Preview to keep 3D GPU under 1% (Task Manager 'Video Encode' runs on the separate hardware encoder chip)."",
+    },
+    {
+      type: ""text"",
+      text: ""Recommended Settings -> Experiments:\n"" + EXPERIMENTS_CHECKLIST.map(function (x) { return ""- "" + x; }).join(""\n""),
+    },
+    {
+      type: ""buttons"",
+      align: ""spread"",
+      buttons: [
+        { label: ""Copy Experiments"", primary: true, onPress: copyExperiments },
+        { label: ""Copy Re-Tune CLI"", onPress: copyRetuneCommand },
+      ],
+    },
+  ];
+}
+
+function openPanel() {
+  if (panel) {
+    panel.update({ title: ""iMCord GPU Auto-Tuner"", sections: buildSections() });
+    return;
+  }
+  const win = phoenix.ui.windowSize ? phoenix.ui.windowSize() : null;
+  const x = savedPos ? savedPos.x : (win ? Math.max(20, win.width - 390) : 40);
+  const y = savedPos ? savedPos.y : (win ? Math.max(60, Math.floor((win.height - 360) / 2)) : 80);
+  panel = phoenix.ui.showFloatingPanel({
+    title: ""iMCord GPU Auto-Tuner"",
+    width: 360,
+    drag: ""panel"",
+    x: x,
+    y: y,
+    sections: buildSections(),
+    onMove: function (nx, ny) { savedPos = { x: nx, y: ny }; },
+    onClose: function () { panel = null; },
+  });
+}
+
+function closePanel() {
+  if (!panel) return;
+  try { panel.close(); } catch {}
+  panel = null;
+}
+
+applyStreamQualityUnlock(settings.unlockStreamQuality !== false);
+
+phoenix.log.info(
+  ""[iMCord GPU Auto-Tuner] Active for "" +
+    (settings.detectedGpu || DEFAULT_PROFILE.gpuName || ""Unknown GPU"") +
+    "" -> "" +
+    (settings.activeCodec || DEFAULT_PROFILE.videoCodec || ""auto"")
+);
+
+if (settings.startupNotice) {
+  phoenix.ui.toast(
+    ""GPU Tuner: "" + (DEFAULT_PROFILE.videoCodec || ""auto"") + "" ("" + (DEFAULT_PROFILE.gpuName || ""Auto"") + "")""
+  );
+}
+
+if (phoenix.ui.addShortcut) {
+  phoenix.ui.addShortcut({
+    key: ""g"",
+    alt: true,
+    run: function () { panel ? closePanel() : openPanel(); },
+  });
+}
+
+phoenix.commands.register({
+  name: ""gpu"",
+  description: ""Open iMCord GPU Auto-Tuner status & optimization checklist"",
+  execute: function () {
+    panel ? closePanel() : openPanel();
+  },
+});
+
+phoenix.onUnload(function () {
+  closePanel();
+  applyStreamQualityUnlock(false);
 });
 ";
     }

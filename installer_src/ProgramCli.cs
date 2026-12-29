@@ -21,11 +21,13 @@ namespace VencordInstaller
             bool flagUninstallOpenAsar = false;
             bool flagInstallPhoenix = false;
             bool flagPhoenixShortcuts = false;
+            bool flagPhoenixOptimizeGpu = false;
             bool flagHelp = false;
             bool flagVersion = false;
 
             string branchArg = "";
             string locationArg = "";
+            string gpuModeArg = "balanced";
 
             List<string> cliArgs = startupOpts.ForwardedArgs;
             for (int i = 0; i < cliArgs.Count; i++)
@@ -38,6 +40,8 @@ namespace VencordInstaller
                 else if (a == "uninstall-openasar") flagUninstallOpenAsar = true;
                 else if (a == "install-phoenix") flagInstallPhoenix = true;
                 else if (a == "phoenix-shortcuts") flagPhoenixShortcuts = true;
+                else if (a == "phoenix-optimize-gpu" || a == "optimize-gpu") flagPhoenixOptimizeGpu = true;
+                else if (a == "gpu-mode" && i + 1 < cliArgs.Count) { gpuModeArg = cliArgs[++i].ToLowerInvariant(); }
                 else if (a == "help" || a == "h" || a == "?") flagHelp = true;
                 else if (a == "version" || a == "v") flagVersion = true;
                 else if (a == "branch" && i + 1 < cliArgs.Count) { branchArg = cliArgs[++i].ToLowerInvariant(); }
@@ -64,7 +68,7 @@ namespace VencordInstaller
                 Console.ResetColor();
             }
 
-            bool hasActionFlag = flagInstall || flagRepair || flagUninstall || flagInstallOpenAsar || flagUninstallOpenAsar || flagInstallPhoenix || flagPhoenixShortcuts;
+            bool hasActionFlag = flagInstall || flagRepair || flagUninstall || flagInstallOpenAsar || flagUninstallOpenAsar || flagInstallPhoenix || flagPhoenixShortcuts || flagPhoenixOptimizeGpu;
             bool needsUpdateSync = !startupOpts.NoUpdate &&
                                    (startupOpts.UpdateOnly || flagInstall || flagRepair || !hasActionFlag);
 
@@ -91,7 +95,7 @@ namespace VencordInstaller
                 return 1;
             }
 
-            if (flagInstallPhoenix || flagPhoenixShortcuts)
+            if (flagInstallPhoenix || flagPhoenixShortcuts || flagPhoenixOptimizeGpu)
             {
                 Action<string> phoenixLog = delegate(string s)
                 {
@@ -107,6 +111,16 @@ namespace VencordInstaller
                         PhoenixCore.InstallAndPatchPhoenix(phoenixLog, true);
                         Console.ForegroundColor = ConsoleColor.Green;
                         Console.WriteLine("Successfully installed Discord Phoenix + Sunbird!");
+                        Console.ResetColor();
+                    }
+                    else if (flagPhoenixOptimizeGpu)
+                    {
+                        Console.ForegroundColor = ConsoleColor.Cyan;
+                        Console.WriteLine("Auto-detecting GPU hardware and optimizing Discord Phoenix...");
+                        Console.ResetColor();
+                        GpuProfile gpu = PhoenixCore.OptimizePhoenixForGpu(phoenixLog, gpuModeArg);
+                        Console.ForegroundColor = ConsoleColor.Green;
+                        Console.WriteLine("Successfully optimized Discord Phoenix for " + gpu.Name + " (" + gpu.VideoCodec + ")!");
                         Console.ResetColor();
                     }
                     else if (flagPhoenixShortcuts)
@@ -333,19 +347,20 @@ namespace VencordInstaller
             Console.WriteLine("  [5] Uninstall OpenAsar");
             Console.WriteLine("  [6] Install & Patch Discord Phoenix + Sunbird");
             Console.WriteLine("  [7] Restore Phoenix Shortcuts (Desktop & Start Menu)");
-            Console.WriteLine("  [8] Quit");
+            Console.WriteLine("  [8] Auto-Optimize Phoenix GPU & Codecs");
+            Console.WriteLine("  [9] Quit");
             Console.WriteLine();
 
-            Console.Write("Choice [1-8]: ");
+            Console.Write("Choice [1-9]: ");
             string actStr = Console.ReadLine();
             int action;
-            if (!int.TryParse(actStr, out action) || action < 1 || action > 8)
+            if (!int.TryParse(actStr, out action) || action < 1 || action > 9)
             {
                 Console.WriteLine("Invalid choice.");
                 return 1;
             }
 
-            if (action == 8)
+            if (action == 9)
             {
                 Console.WriteLine("Cancelled.");
                 return 0;
@@ -415,6 +430,15 @@ namespace VencordInstaller
                         Console.WriteLine("\n[SUCCESS] Phoenix shortcuts restored!");
                         Console.ResetColor();
                         break;
+                    case 8:
+                        Console.ForegroundColor = ConsoleColor.Cyan;
+                        Console.WriteLine("Auto-detecting GPU hardware and optimizing Discord Phoenix...");
+                        Console.ResetColor();
+                        GpuProfile gpu = PhoenixCore.OptimizePhoenixForGpu(log, "balanced");
+                        Console.ForegroundColor = ConsoleColor.Green;
+                        Console.WriteLine("\n[SUCCESS] Optimized Discord Phoenix for " + gpu.Name + " (" + gpu.VideoCodec + ")!");
+                        Console.ResetColor();
+                        break;
                 }
                 return 0;
             }
@@ -470,6 +494,8 @@ namespace VencordInstaller
             Console.WriteLine("  -install-openasar      Install OpenAsar");
             Console.WriteLine("  -uninstall-openasar    Uninstall OpenAsar");
             Console.WriteLine("  -install-phoenix       Install & patch standalone Discord Phoenix + Sunbird");
+            Console.WriteLine("  -phoenix-optimize-gpu  Auto-detect GPU and tune Phoenix codecs, plugins & prefs");
+            Console.WriteLine("  -gpu-mode <mode>       GPU tuning profile [balanced|ultra|low-gpu]");
             Console.WriteLine("  -phoenix-shortcuts     Restore Desktop & Start Menu shortcuts for Phoenix");
             Console.WriteLine("  -branch <branch>       The branch of Discord [auto|stable|ptb|canary|dev]");
             Console.WriteLine("  -location <dir>        Custom location of the Discord install");

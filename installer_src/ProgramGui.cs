@@ -66,6 +66,7 @@ namespace VencordInstaller
         private Button _btnUninstall;
         private Button _btnSettings;
         private Button _btnPhoenixInstall;
+        private Button _btnPhoenixOptimizeGpu;
         private Button _btnPhoenixShortcuts;
         private TextBlock _phoenixStatusBadgeText;
         private Border _phoenixStatusBadge;
@@ -92,6 +93,7 @@ namespace VencordInstaller
         private const string ICON_SPARKLE = "M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z";
         private const string ICON_FLAME = "M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z";
         private const string ICON_SHORTCUT = "M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z";
+        private const string ICON_BOLT = "M7 2v11h3v9l7-12h-4l4-8z";
 
         public MainWindow(StartupOptions startupOpts)
         {
@@ -833,7 +835,7 @@ namespace VencordInstaller
 
             _phoenixSubtitleText = new TextBlock()
             {
-                Text = "Separate native client with FakeNitro, Themes & Quest Completer. Keeps original Discord intact.",
+                Text = "Native client with GPU Auto-Tuner, Stream Codecs, FakeNitro, Themes & Quests.",
                 FontSize = 11.5,
                 Foreground = new SolidColorBrush(Color.FromRgb(141, 137, 164)),
                 Margin = new Thickness(0, 2, 0, 0),
@@ -867,7 +869,9 @@ namespace VencordInstaller
 
             Grid btnRow = new Grid() { Margin = new Thickness(0, 12, 0, 0) };
             btnRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = new GridLength(1, GridUnitType.Star) });
-            btnRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = new GridLength(10) });
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = new GridLength(8) });
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = GridLength.Auto });
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = new GridLength(8) });
             btnRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = GridLength.Auto });
 
             _btnPhoenixInstall = CreateGradientButton("Install & patch Phoenix", ICON_FLAME,
@@ -885,14 +889,24 @@ namespace VencordInstaller
             Grid.SetColumn(_btnPhoenixInstall, 0);
             btnRow.Children.Add(_btnPhoenixInstall);
 
-            _btnPhoenixShortcuts = CreateStyledPillButton("Restore Shortcuts", ICON_SHORTCUT,
+            _btnPhoenixOptimizeGpu = CreateStyledPillButton("Optimize GPU", ICON_BOLT,
+                Color.FromRgb(36, 26, 62), Color.FromRgb(54, 38, 92), Color.FromRgb(139, 92, 246), Color.FromRgb(233, 213, 255));
+            _btnPhoenixOptimizeGpu.Height = 40;
+            _btnPhoenixOptimizeGpu.Padding = new Thickness(14, 0, 14, 0);
+            _btnPhoenixOptimizeGpu.MinWidth = 144;
+            _btnPhoenixOptimizeGpu.ToolTip = "Auto-detect your GPU via DXGI and tune Phoenix codecs, plugins & low-GPU prefs";
+            _btnPhoenixOptimizeGpu.Click += delegate { ExecutePhoenixOptimizeGpu(); };
+            Grid.SetColumn(_btnPhoenixOptimizeGpu, 2);
+            btnRow.Children.Add(_btnPhoenixOptimizeGpu);
+
+            _btnPhoenixShortcuts = CreateStyledPillButton("Shortcuts", ICON_SHORTCUT,
                 Color.FromRgb(30, 28, 49), Color.FromRgb(42, 37, 68), Color.FromRgb(64, 54, 96), Color.FromRgb(220, 215, 240));
             _btnPhoenixShortcuts.Height = 40;
-            _btnPhoenixShortcuts.Padding = new Thickness(16, 0, 16, 0);
-            _btnPhoenixShortcuts.MinWidth = 168;
+            _btnPhoenixShortcuts.Padding = new Thickness(14, 0, 14, 0);
+            _btnPhoenixShortcuts.MinWidth = 122;
             _btnPhoenixShortcuts.ToolTip = "Re-add Desktop (Discord) & Start Menu (Discord (Phoenix)) shortcuts";
             _btnPhoenixShortcuts.Click += delegate { ExecutePhoenixShortcuts(); };
-            Grid.SetColumn(_btnPhoenixShortcuts, 2);
+            Grid.SetColumn(_btnPhoenixShortcuts, 4);
             btnRow.Children.Add(_btnPhoenixShortcuts);
 
             root.Children.Add(btnRow);
@@ -903,6 +917,9 @@ namespace VencordInstaller
         private void RefreshPhoenixStatus()
         {
             PhoenixStatus st = PhoenixCore.GetStatus();
+            GpuProfile gpu = null;
+            try { gpu = PhoenixCore.DetectPrimaryGpu("balanced"); } catch { }
+
             RunOnUi(delegate
             {
                 bool ready = st.IsPhoenixInstalled && st.IsSunbirdInstalled;
@@ -922,8 +939,15 @@ namespace VencordInstaller
                     _phoenixStatusBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(64, 52, 96));
                 }
 
+                if (_phoenixSubtitleText != null && gpu != null && !string.IsNullOrEmpty(gpu.Name))
+                {
+                    _phoenixSubtitleText.Text = "GPU: " + gpu.Name + " \u2022 Auto-Codec: " + gpu.VideoCodec + " (FakeNitro, Themes, Quests & GPU Tuner)";
+                }
+
                 if (_btnPhoenixShortcuts != null)
                     _btnPhoenixShortcuts.IsEnabled = !_actionBusy && ready;
+                if (_btnPhoenixOptimizeGpu != null)
+                    _btnPhoenixOptimizeGpu.IsEnabled = !_actionBusy && ready;
                 if (_btnPhoenixInstall != null)
                     _btnPhoenixInstall.IsEnabled = !_actionBusy;
             });
@@ -1695,11 +1719,11 @@ namespace VencordInstaller
                 try
                 {
                     PhoenixCore.InstallAndPatchPhoenix(log, true);
-                    SetStatus("Discord Phoenix + Sunbird installed! FakeNitro, Themes & Quest Completer enabled. Pin Desktop 'Discord' to taskbar.", StatusLevel.Success);
+                    SetStatus("Discord Phoenix + Sunbird installed & GPU auto-tuned! FakeNitro, Themes, Quests & GPU Tuner enabled.", StatusLevel.Success);
                     RunOnUi(delegate
                     {
                         RefreshPhoenixStatus();
-                        TriggerFeedbackOverlay("Phoenix Patched!", "Discord Phoenix + Sunbird, FakeNitro & Quest Completer ready.\nDesktop 'Discord' & Start Menu 'Discord (Phoenix)' added.", true);
+                        TriggerFeedbackOverlay("Phoenix Patched!", "Discord Phoenix + Sunbird, GPU Auto-Tuner, FakeNitro & Quests ready.\nDesktop 'Discord' & Start Menu 'Discord (Phoenix)' added.", true);
                     });
                 }
                 catch (Exception ex)
@@ -1708,6 +1732,51 @@ namespace VencordInstaller
                     RunOnUi(delegate
                     {
                         TriggerFeedbackOverlay("Phoenix Install Failed", ex.Message, false);
+                    });
+                }
+                finally
+                {
+                    RunOnUi(delegate
+                    {
+                        SetBusy(false);
+                        RefreshPhoenixStatus();
+                    });
+                }
+            });
+        }
+
+        private void ExecutePhoenixOptimizeGpu()
+        {
+            if (_actionBusy) return;
+            SetBusy(true);
+            SetStatus("Detecting GPU hardware and auto-tuning Discord Phoenix...", StatusLevel.Info);
+
+            Action<string> log = delegate(string msg)
+            {
+                SetStatus(msg, StatusLevel.Info);
+            };
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    GpuProfile gpu = PhoenixCore.OptimizePhoenixForGpu(log, "balanced");
+                    string summary = gpu.Name + " -> " + gpu.VideoCodec +
+                        (gpu.FallbackVideoCodec != "none" ? (" / " + gpu.FallbackVideoCodec) : "") +
+                        " (" + gpu.TierLabel + ")";
+                    SetStatus("GPU Auto-Tuned: " + summary + ". Restart Discord Phoenix to apply.", StatusLevel.Success);
+                    RunOnUi(delegate
+                    {
+                        RefreshPhoenixStatus();
+                        TriggerFeedbackOverlay("GPU Auto-Tuned!", summary + "\nPress Alt+G or /gpu inside Discord Phoenix.", true);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    SetStatus("GPU optimization failed: " + ex.Message, StatusLevel.Error);
+                    RunOnUi(delegate
+                    {
+                        TriggerFeedbackOverlay("GPU Tuning Failed", ex.Message, false);
                     });
                 }
                 finally
@@ -1748,10 +1817,14 @@ namespace VencordInstaller
             _btnUninstall.IsEnabled = !busy && _selectedDiscord != null && _selectedDiscord.IsPatched;
             if (_btnPhoenixInstall != null)
                 _btnPhoenixInstall.IsEnabled = !busy;
-            if (_btnPhoenixShortcuts != null)
+            if (_btnPhoenixShortcuts != null || _btnPhoenixOptimizeGpu != null)
             {
                 PhoenixStatus st = PhoenixCore.GetStatus();
-                _btnPhoenixShortcuts.IsEnabled = !busy && st.IsPhoenixInstalled && st.IsSunbirdInstalled;
+                bool ready = !busy && st.IsPhoenixInstalled && st.IsSunbirdInstalled;
+                if (_btnPhoenixShortcuts != null)
+                    _btnPhoenixShortcuts.IsEnabled = ready;
+                if (_btnPhoenixOptimizeGpu != null)
+                    _btnPhoenixOptimizeGpu.IsEnabled = ready;
             }
         }
     }
