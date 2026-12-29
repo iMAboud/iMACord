@@ -47,20 +47,24 @@ function hashInputs(rootDir, relPaths) {
 export function computeInstallerCodeHashes(rootDir) {
     const iconFull = resolveIconPath(rootDir);
     const iconRel = iconFull ? (iconFull === join(rootDir, "iMCord.ico") ? "iMCord.ico" : "installer_src/iMCord.ico") : null;
+    const brotliDir = join(rootDir, "installer_src", "brotli");
+    const brotliFiles = existsSync(brotliDir)
+        ? readdirSync(brotliDir)
+            .filter(f => f.endsWith(".cs"))
+            .sort((a, b) => a.localeCompare(b))
+            .map(f => `installer_src/brotli/${f}`)
+        : [];
+
+    const shared = [
+        "installer_src/InstallerCore.cs",
+        "installer_src/UpdaterCore.cs",
+        "installer_src/PhoenixCore.cs",
+        ...brotliFiles
+    ];
 
     return {
-        guiCodeHash: hashInputs(rootDir, [
-            "installer_src/InstallerCore.cs",
-            "installer_src/UpdaterCore.cs",
-            "installer_src/ProgramGui.cs",
-            iconRel
-        ]),
-        cliCodeHash: hashInputs(rootDir, [
-            "installer_src/InstallerCore.cs",
-            "installer_src/UpdaterCore.cs",
-            "installer_src/ProgramCli.cs",
-            iconRel
-        ])
+        guiCodeHash: hashInputs(rootDir, [...shared, "installer_src/ProgramGui.cs", iconRel]),
+        cliCodeHash: hashInputs(rootDir, [...shared, "installer_src/ProgramCli.cs", iconRel])
     };
 }
 

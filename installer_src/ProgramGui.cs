@@ -65,6 +65,11 @@ namespace VencordInstaller
         private Button _btnRepair;
         private Button _btnUninstall;
         private Button _btnSettings;
+        private Button _btnPhoenixInstall;
+        private Button _btnPhoenixShortcuts;
+        private TextBlock _phoenixStatusBadgeText;
+        private Border _phoenixStatusBadge;
+        private TextBlock _phoenixSubtitleText;
 
         private Grid _mainGrid;
         private Grid _feedbackOverlay;
@@ -85,6 +90,8 @@ namespace VencordInstaller
         private const string ICON_WRENCH = "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z";
         private const string ICON_TRASH = "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z";
         private const string ICON_SPARKLE = "M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z";
+        private const string ICON_FLAME = "M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z";
+        private const string ICON_SHORTCUT = "M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z";
 
         public MainWindow(StartupOptions startupOpts)
         {
@@ -92,9 +99,9 @@ namespace VencordInstaller
 
             Title = "iMCord Installer";
             Width = 980;
-            Height = 640;
-            MinWidth = 880;
-            MinHeight = 580;
+            Height = 740;
+            MinWidth = 900;
+            MinHeight = 680;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -103,6 +110,7 @@ namespace VencordInstaller
             LoadWindowIcon();
             BuildUi();
             RefreshDiscords();
+            RefreshPhoenixStatus();
 
             if (!string.IsNullOrEmpty(_startupOpts.UpdatedFrom))
             {
@@ -460,7 +468,9 @@ namespace VencordInstaller
 
             Grid content = new Grid();
             content.RowDefinitions.Add(new RowDefinition() { Height = GridLength.Auto }); // Header Row
-            content.RowDefinitions.Add(new RowDefinition() { Height = new GridLength(1, GridUnitType.Star) }); // Discord Card
+            content.RowDefinitions.Add(new RowDefinition() { Height = GridLength.Auto }); // Discord Card
+            content.RowDefinitions.Add(new RowDefinition() { Height = GridLength.Auto }); // Phoenix + Sunbird Card
+            content.RowDefinitions.Add(new RowDefinition() { Height = new GridLength(1, GridUnitType.Star) }); // Spacer
             content.RowDefinitions.Add(new RowDefinition() { Height = GridLength.Auto }); // Status Banner
 
             // 1. Top Header Row
@@ -742,6 +752,11 @@ namespace VencordInstaller
             Grid.SetRow(cardBorder, 1);
             content.Children.Add(cardBorder);
 
+            // 2b. Standalone Discord Phoenix + Sunbird Card
+            Border phoenixCard = BuildPhoenixCard();
+            Grid.SetRow(phoenixCard, 2);
+            content.Children.Add(phoenixCard);
+
             // 3. Status Banner
             _statusBanner = new Border()
             {
@@ -750,7 +765,7 @@ namespace VencordInstaller
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(14, 10, 14, 10),
-                Margin = new Thickness(0, 14, 0, 14)
+                Margin = new Thickness(0, 14, 0, 0)
             };
             StackPanel statusStack = new StackPanel() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             _statusIcon = CreatePath(ICON_INFO, 16, 16, Color.FromRgb(141, 137, 164));
@@ -762,16 +777,156 @@ namespace VencordInstaller
                 FontSize = 12,
                 Foreground = new SolidColorBrush(Color.FromRgb(141, 137, 164)),
                 Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
             };
             statusStack.Children.Add(_statusText);
             _statusBanner.Child = statusStack;
 
-            Grid.SetRow(_statusBanner, 2);
+            Grid.SetRow(_statusBanner, 4);
             content.Children.Add(_statusBanner);
 
             card.Child = content;
             return card;
+        }
+
+        private Border BuildPhoenixCard()
+        {
+            Border phoenixCard = new Border()
+            {
+                Background = new SolidColorBrush(Color.FromRgb(23, 19, 38)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(64, 43, 88)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(16),
+                Margin = new Thickness(0, 14, 0, 0),
+                Padding = new Thickness(18, 14, 18, 14)
+            };
+
+            StackPanel root = new StackPanel();
+
+            Grid header = new Grid();
+            header.ColumnDefinitions.Add(new ColumnDefinition() { Width = GridLength.Auto });
+            header.ColumnDefinitions.Add(new ColumnDefinition() { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition() { Width = GridLength.Auto });
+
+            Border flameCircle = new Border()
+            {
+                Width = 40,
+                Height = 40,
+                CornerRadius = new CornerRadius(20)
+            };
+            LinearGradientBrush flameBg = new LinearGradientBrush();
+            flameBg.StartPoint = new Point(0, 0);
+            flameBg.EndPoint = new Point(1, 1);
+            flameBg.GradientStops.Add(new GradientStop(Color.FromRgb(249, 115, 22), 0.0));
+            flameBg.GradientStops.Add(new GradientStop(Color.FromRgb(234, 88, 12), 1.0));
+            flameCircle.Background = flameBg;
+            flameCircle.Child = CreatePath(ICON_FLAME, 21, 21, Colors.White);
+            Grid.SetColumn(flameCircle, 0);
+            header.Children.Add(flameCircle);
+
+            StackPanel titleStack = new StackPanel() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 10, 0) };
+            StackPanel titleLine = new StackPanel() { Orientation = Orientation.Horizontal };
+            titleLine.Children.Add(new TextBlock() { Text = "Discord Phoenix", FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Brushes.White });
+            titleLine.Children.Add(new TextBlock() { Text = " + Sunbird", FontSize = 15, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(251, 146, 60)) });
+            titleStack.Children.Add(titleLine);
+
+            _phoenixSubtitleText = new TextBlock()
+            {
+                Text = "Separate native client with FakeNitro, Themes & Quest Completer. Keeps original Discord intact.",
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(141, 137, 164)),
+                Margin = new Thickness(0, 2, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            titleStack.Children.Add(_phoenixSubtitleText);
+            Grid.SetColumn(titleStack, 1);
+            header.Children.Add(titleStack);
+
+            _phoenixStatusBadge = new Border()
+            {
+                CornerRadius = new CornerRadius(12),
+                Background = new SolidColorBrush(Color.FromRgb(32, 26, 52)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(64, 52, 96)),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 4, 10, 4),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _phoenixStatusBadgeText = new TextBlock()
+            {
+                Text = "Not Installed",
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(180, 175, 206))
+            };
+            _phoenixStatusBadge.Child = _phoenixStatusBadgeText;
+            Grid.SetColumn(_phoenixStatusBadge, 2);
+            header.Children.Add(_phoenixStatusBadge);
+
+            root.Children.Add(header);
+
+            Grid btnRow = new Grid() { Margin = new Thickness(0, 12, 0, 0) };
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = new GridLength(1, GridUnitType.Star) });
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = new GridLength(10) });
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = GridLength.Auto });
+
+            _btnPhoenixInstall = CreateGradientButton("Install & patch Phoenix", ICON_FLAME,
+                Color.FromRgb(234, 88, 12), Color.FromRgb(249, 115, 22), Color.FromRgb(251, 146, 60),
+                Color.FromRgb(194, 65, 12), Color.FromRgb(234, 88, 12), Colors.White);
+            _btnPhoenixInstall.Height = 40;
+            _btnPhoenixInstall.Effect = new DropShadowEffect()
+            {
+                BlurRadius = 16,
+                ShadowDepth = 0,
+                Opacity = 0.45,
+                Color = Color.FromRgb(249, 115, 22)
+            };
+            _btnPhoenixInstall.Click += delegate { ExecutePhoenixInstall(); };
+            Grid.SetColumn(_btnPhoenixInstall, 0);
+            btnRow.Children.Add(_btnPhoenixInstall);
+
+            _btnPhoenixShortcuts = CreateStyledPillButton("Restore Shortcuts", ICON_SHORTCUT,
+                Color.FromRgb(30, 28, 49), Color.FromRgb(42, 37, 68), Color.FromRgb(64, 54, 96), Color.FromRgb(220, 215, 240));
+            _btnPhoenixShortcuts.Height = 40;
+            _btnPhoenixShortcuts.Padding = new Thickness(16, 0, 16, 0);
+            _btnPhoenixShortcuts.MinWidth = 168;
+            _btnPhoenixShortcuts.ToolTip = "Re-add Desktop (Discord) & Start Menu (Discord (Phoenix)) shortcuts";
+            _btnPhoenixShortcuts.Click += delegate { ExecutePhoenixShortcuts(); };
+            Grid.SetColumn(_btnPhoenixShortcuts, 2);
+            btnRow.Children.Add(_btnPhoenixShortcuts);
+
+            root.Children.Add(btnRow);
+            phoenixCard.Child = root;
+            return phoenixCard;
+        }
+
+        private void RefreshPhoenixStatus()
+        {
+            PhoenixStatus st = PhoenixCore.GetStatus();
+            RunOnUi(delegate
+            {
+                bool ready = st.IsPhoenixInstalled && st.IsSunbirdInstalled;
+                if (ready)
+                {
+                    string ver = string.IsNullOrEmpty(st.Version) ? "Installed" : ("v" + st.Version);
+                    _phoenixStatusBadgeText.Text = ver + " \u2022 Ready";
+                    _phoenixStatusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(134, 239, 172));
+                    _phoenixStatusBadge.Background = new SolidColorBrush(Color.FromArgb(40, 22, 163, 74));
+                    _phoenixStatusBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(34, 197, 94));
+                }
+                else
+                {
+                    _phoenixStatusBadgeText.Text = "Not Installed";
+                    _phoenixStatusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(180, 175, 206));
+                    _phoenixStatusBadge.Background = new SolidColorBrush(Color.FromRgb(32, 26, 52));
+                    _phoenixStatusBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(64, 52, 96));
+                }
+
+                if (_btnPhoenixShortcuts != null)
+                    _btnPhoenixShortcuts.IsEnabled = !_actionBusy && ready;
+                if (_btnPhoenixInstall != null)
+                    _btnPhoenixInstall.IsEnabled = !_actionBusy;
+            });
         }
 
         private Grid BuildActionBar()
@@ -1355,8 +1510,12 @@ namespace VencordInstaller
                 }
                 else if (res != null && res.Success)
                 {
-                    string ver = string.IsNullOrEmpty(res.RemoteVersion) ? BuildInfo.Version : res.RemoteVersion;
-                    UpdatePillDisplay(ver + " \u2022 Latest", Color.FromRgb(74, 222, 128), Color.FromRgb(34, 197, 94));
+                    bool localNewer = string.Equals(res.TriggerReason, "local-newer", StringComparison.OrdinalIgnoreCase);
+                    string ver = (localNewer || string.IsNullOrEmpty(res.RemoteVersion)) ? BuildInfo.Version : res.RemoteVersion;
+                    bool isBeta = ver.IndexOf("-beta", StringComparison.OrdinalIgnoreCase) >= 0;
+                    UpdatePillDisplay(ver + (isBeta ? " \u2022 Beta" : " \u2022 Latest"),
+                        isBeta ? Color.FromRgb(251, 146, 60) : Color.FromRgb(74, 222, 128),
+                        isBeta ? Color.FromRgb(234, 88, 12) : Color.FromRgb(34, 197, 94));
                     if (res.DownloadedFiles > 0 && !_actionBusy)
                     {
                         SetStatus("Synced latest iMCord update (" + ver + ") \u2014 ready to install!", StatusLevel.Success);
@@ -1520,12 +1679,80 @@ namespace VencordInstaller
             });
         }
 
+        private void ExecutePhoenixInstall()
+        {
+            if (_actionBusy) return;
+            SetBusy(true);
+            SetStatus("Preparing standalone Discord Phoenix + Sunbird install...", StatusLevel.Info);
+
+            Action<string> log = delegate(string msg)
+            {
+                SetStatus(msg, StatusLevel.Info);
+            };
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    PhoenixCore.InstallAndPatchPhoenix(log, true);
+                    SetStatus("Discord Phoenix + Sunbird installed! FakeNitro, Themes & Quest Completer enabled. Pin Desktop 'Discord' to taskbar.", StatusLevel.Success);
+                    RunOnUi(delegate
+                    {
+                        RefreshPhoenixStatus();
+                        TriggerFeedbackOverlay("Phoenix Patched!", "Discord Phoenix + Sunbird, FakeNitro & Quest Completer ready.\nDesktop 'Discord' & Start Menu 'Discord (Phoenix)' added.", true);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    SetStatus("Phoenix install failed: " + ex.Message, StatusLevel.Error);
+                    RunOnUi(delegate
+                    {
+                        TriggerFeedbackOverlay("Phoenix Install Failed", ex.Message, false);
+                    });
+                }
+                finally
+                {
+                    RunOnUi(delegate
+                    {
+                        SetBusy(false);
+                        RefreshPhoenixStatus();
+                    });
+                }
+            });
+        }
+
+        private void ExecutePhoenixShortcuts()
+        {
+            if (_actionBusy) return;
+            try
+            {
+                PhoenixCore.CreatePhoenixShortcuts(delegate(string msg)
+                {
+                    SetStatus(msg, StatusLevel.Success);
+                });
+                RefreshPhoenixStatus();
+                TriggerFeedbackOverlay("Shortcuts Restored!", "Desktop 'Discord' & Start Menu 'Discord (Phoenix)' shortcuts ready.", true);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Shortcut error: " + ex.Message, StatusLevel.Error);
+                TriggerFeedbackOverlay("Shortcut Failed", ex.Message, false);
+            }
+        }
+
         private void SetBusy(bool busy)
         {
             _actionBusy = busy;
             _btnInstall.IsEnabled = !busy && _selectedDiscord != null;
             _btnRepair.IsEnabled = !busy && _selectedDiscord != null;
             _btnUninstall.IsEnabled = !busy && _selectedDiscord != null && _selectedDiscord.IsPatched;
+            if (_btnPhoenixInstall != null)
+                _btnPhoenixInstall.IsEnabled = !busy;
+            if (_btnPhoenixShortcuts != null)
+            {
+                PhoenixStatus st = PhoenixCore.GetStatus();
+                _btnPhoenixShortcuts.IsEnabled = !busy && st.IsPhoenixInstalled && st.IsSunbirdInstalled;
+            }
         }
     }
 }
