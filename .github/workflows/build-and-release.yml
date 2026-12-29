@@ -140,8 +140,8 @@ jobs:
           target_commitish: ${{ env.RELEASE_COMMIT || github.sha }}
           name: ${{ env.RELEASE_NAME }}
           draft: false
-          prerelease: false
-          make_latest: true
+          prerelease: ${{ contains(env.TAG_NAME, '-') }}
+          make_latest: ${{ !contains(env.TAG_NAME, '-') }}
           generate_release_notes: true
           files: ${{ env.RELEASE_FILES }}
         env:

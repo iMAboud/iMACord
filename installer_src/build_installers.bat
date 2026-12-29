@@ -55,7 +55,7 @@ echo [1/2] Building iMCordCLI.exe (Console)...
     %ICON_PARAM% %ICO_RES% ^
     @installer_src\.build\csc_resources.rsp ^
     /out:iMCordCLI.exe ^
-    installer_src\.build\BuildInfo.cs installer_src\UpdaterCore.cs installer_src\InstallerCore.cs installer_src\ProgramCli.cs
+    installer_src\.build\BuildInfo.cs installer_src\UpdaterCore.cs installer_src\InstallerCore.cs installer_src\PhoenixCore.cs installer_src\brotli\*.cs installer_src\ProgramCli.cs
 
 if %ERRORLEVEL% neq 0 (
     echo [ERROR] Failed to compile iMCordCLI.exe
@@ -78,7 +78,7 @@ echo [2/2] Building iMCord.exe (WPF GUI)...
     %ICON_PARAM% %ICO_RES% ^
     @installer_src\.build\csc_resources.rsp ^
     /out:iMCord.exe ^
-    installer_src\.build\BuildInfo.cs installer_src\UpdaterCore.cs installer_src\InstallerCore.cs installer_src\ProgramGui.cs
+    installer_src\.build\BuildInfo.cs installer_src\UpdaterCore.cs installer_src\InstallerCore.cs installer_src\PhoenixCore.cs installer_src\brotli\*.cs installer_src\ProgramGui.cs
 
 if %ERRORLEVEL% neq 0 (
     echo [ERROR] Failed to compile iMCord.exe

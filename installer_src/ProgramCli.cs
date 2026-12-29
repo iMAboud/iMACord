@@ -19,6 +19,8 @@ namespace VencordInstaller
             bool flagUninstall = false;
             bool flagInstallOpenAsar = false;
             bool flagUninstallOpenAsar = false;
+            bool flagInstallPhoenix = false;
+            bool flagPhoenixShortcuts = false;
             bool flagHelp = false;
             bool flagVersion = false;
 
@@ -34,6 +36,8 @@ namespace VencordInstaller
                 else if (a == "uninstall") flagUninstall = true;
                 else if (a == "install-openasar") flagInstallOpenAsar = true;
                 else if (a == "uninstall-openasar") flagUninstallOpenAsar = true;
+                else if (a == "install-phoenix") flagInstallPhoenix = true;
+                else if (a == "phoenix-shortcuts") flagPhoenixShortcuts = true;
                 else if (a == "help" || a == "h" || a == "?") flagHelp = true;
                 else if (a == "version" || a == "v") flagVersion = true;
                 else if (a == "branch" && i + 1 < cliArgs.Count) { branchArg = cliArgs[++i].ToLowerInvariant(); }
@@ -60,7 +64,7 @@ namespace VencordInstaller
                 Console.ResetColor();
             }
 
-            bool hasActionFlag = flagInstall || flagRepair || flagUninstall || flagInstallOpenAsar || flagUninstallOpenAsar;
+            bool hasActionFlag = flagInstall || flagRepair || flagUninstall || flagInstallOpenAsar || flagUninstallOpenAsar || flagInstallPhoenix || flagPhoenixShortcuts;
             bool needsUpdateSync = !startupOpts.NoUpdate &&
                                    (startupOpts.UpdateOnly || flagInstall || flagRepair || !hasActionFlag);
 
@@ -85,6 +89,42 @@ namespace VencordInstaller
                 Console.WriteLine("[NOTICE] Could not complete online update: " + (syncResult != null ? syncResult.ErrorMessage : "Offline"));
                 Console.ResetColor();
                 return 1;
+            }
+
+            if (flagInstallPhoenix || flagPhoenixShortcuts)
+            {
+                Action<string> phoenixLog = delegate(string s)
+                {
+                    Console.WriteLine(" -> " + s);
+                };
+                try
+                {
+                    if (flagInstallPhoenix)
+                    {
+                        Console.ForegroundColor = ConsoleColor.Cyan;
+                        Console.WriteLine("Installing & patching Discord Phoenix + Sunbird (original Discord untouched)...");
+                        Console.ResetColor();
+                        PhoenixCore.InstallAndPatchPhoenix(phoenixLog, true);
+                        Console.ForegroundColor = ConsoleColor.Green;
+                        Console.WriteLine("Successfully installed Discord Phoenix + Sunbird!");
+                        Console.ResetColor();
+                    }
+                    else if (flagPhoenixShortcuts)
+                    {
+                        PhoenixCore.CreatePhoenixShortcuts(phoenixLog);
+                        Console.ForegroundColor = ConsoleColor.Green;
+                        Console.WriteLine("Successfully restored Discord Phoenix shortcuts!");
+                        Console.ResetColor();
+                    }
+                    return 0;
+                }
+                catch (Exception ex)
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine("Operation failed: " + ex.Message);
+                    Console.ResetColor();
+                    return 1;
+                }
             }
 
             List<DiscordInstall> discords = InstallerCore.FindDiscords();
@@ -291,19 +331,21 @@ namespace VencordInstaller
             Console.WriteLine("  [3] Uninstall iMCord");
             Console.WriteLine("  [4] Install OpenAsar");
             Console.WriteLine("  [5] Uninstall OpenAsar");
-            Console.WriteLine("  [6] Quit");
+            Console.WriteLine("  [6] Install & Patch Discord Phoenix + Sunbird");
+            Console.WriteLine("  [7] Restore Phoenix Shortcuts (Desktop & Start Menu)");
+            Console.WriteLine("  [8] Quit");
             Console.WriteLine();
 
-            Console.Write("Choice [1-6]: ");
+            Console.Write("Choice [1-8]: ");
             string actStr = Console.ReadLine();
             int action;
-            if (!int.TryParse(actStr, out action) || action < 1 || action > 6)
+            if (!int.TryParse(actStr, out action) || action < 1 || action > 8)
             {
                 Console.WriteLine("Invalid choice.");
                 return 1;
             }
 
-            if (action == 6)
+            if (action == 8)
             {
                 Console.WriteLine("Cancelled.");
                 return 0;
@@ -356,6 +398,21 @@ namespace VencordInstaller
                         InstallerCore.UninstallOpenAsar(selectedDiscord, log);
                         Console.ForegroundColor = ConsoleColor.Green;
                         Console.WriteLine("\n[SUCCESS] OpenAsar uninstalled successfully!");
+                        Console.ResetColor();
+                        break;
+                    case 6:
+                        Console.ForegroundColor = ConsoleColor.Cyan;
+                        Console.WriteLine("Installing & patching Discord Phoenix + Sunbird...");
+                        Console.ResetColor();
+                        PhoenixCore.InstallAndPatchPhoenix(log, true);
+                        Console.ForegroundColor = ConsoleColor.Green;
+                        Console.WriteLine("\n[SUCCESS] Discord Phoenix + Sunbird installed!");
+                        Console.ResetColor();
+                        break;
+                    case 7:
+                        PhoenixCore.CreatePhoenixShortcuts(log);
+                        Console.ForegroundColor = ConsoleColor.Green;
+                        Console.WriteLine("\n[SUCCESS] Phoenix shortcuts restored!");
                         Console.ResetColor();
                         break;
                 }
@@ -412,6 +469,8 @@ namespace VencordInstaller
             Console.WriteLine("  -force-update          Force update check even on local dev builds");
             Console.WriteLine("  -install-openasar      Install OpenAsar");
             Console.WriteLine("  -uninstall-openasar    Uninstall OpenAsar");
+            Console.WriteLine("  -install-phoenix       Install & patch standalone Discord Phoenix + Sunbird");
+            Console.WriteLine("  -phoenix-shortcuts     Restore Desktop & Start Menu shortcuts for Phoenix");
             Console.WriteLine("  -branch <branch>       The branch of Discord [auto|stable|ptb|canary|dev]");
             Console.WriteLine("  -location <dir>        Custom location of the Discord install");
             Console.WriteLine("  -version               View program version");
