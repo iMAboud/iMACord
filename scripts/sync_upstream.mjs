@@ -41,7 +41,6 @@ const PROTECTED_FILES = new Set([
     "browser/VencordNativeStub.ts",
     "iMCord.ico",
     "scripts/build/build.mjs",
-    "scripts/build/buildWeb.mjs",
     "scripts/build/common.mjs",
     "scripts/pluginMetadata.json",
     "src/Vencord.ts",
@@ -77,12 +76,10 @@ const PROTECTED_FILES = new Set([
     "src/main/ipcMain.ts",
     "src/main/settings.ts",
     "src/main/updater/http.ts",
-    "src/main/utils/constants.ts",
     "src/modules.d.ts",
     "src/plugins/_api/chatButtons.ts",
     "src/plugins/_api/serverList.ts",
     "src/plugins/_core/settings.tsx",
-    "src/plugins/_core/supportHelper.tsx",
     "src/plugins/amongick/index.ts",
     "src/plugins/betterSettings/index.tsx",
     "src/plugins/iMAMenu/index.ts",
@@ -98,7 +95,6 @@ const PROTECTED_FILES = new Set([
     "src/utils/misc.ts",
     "src/utils/native.ts",
     "src/utils/pluginTargets.ts",
-    "src/utils/react.tsx",
     "src/utils/text.ts",
     "src/utils/types.ts",
     "src/webpack/common/components.ts",
@@ -421,6 +417,121 @@ function applyEnumsIndexOverlay(buf) {
     return Buffer.from(src.trimEnd() + nl + 'export * from "./quests";' + nl, "utf8");
 }
 
+function applyBuildWebOverlay(buf) {
+    const src = buf.toString("utf8");
+    if (src.includes("IS_EQUIBOP")) return buf;
+    const nl = src.includes("\r\n") ? "\r\n" : "\n";
+    const patched = src.replace(
+        /(IS_VESKTOP:\s*false,)/,
+        `$1${nl}        IS_EQUIBOP: false,`
+    );
+    return Buffer.from(patched, "utf8");
+}
+
+function applyMainConstantsOverlay(buf) {
+    let src = buf.toString("utf8");
+    const nl = src.includes("\r\n") ? "\r\n" : "\n";
+    const additions = [];
+    if (!/\bexport const USER_PLUGINS_DIR\b/.test(src)) {
+        additions.push('export const USER_PLUGINS_DIR = join(DATA_DIR, "userplugins");');
+    }
+    if (!/\bexport const DIST_DIR\b/.test(src)) {
+        additions.push('export const DIST_DIR = join(DATA_DIR, "dist");');
+    }
+    if (additions.length === 0) return buf;
+    const anchor = 'export const THEMES_DIR = join(DATA_DIR, "themes");';
+    const idx = src.indexOf(anchor);
+    if (idx !== -1) {
+        src = src.slice(0, idx + anchor.length) + nl + additions.join(nl) + src.slice(idx + anchor.length);
+    } else {
+        src = src.trimEnd() + nl + additions.join(nl) + nl;
+    }
+    return Buffer.from(src, "utf8");
+}
+
+function applySupportHelperOverlay(buf) {
+    const src = buf.toString("utf8");
+    if (/\bexport function detectClient\b/.test(src)) return buf;
+    const nl = src.includes("\r\n") ? "\r\n" : "\n";
+    const detectClientBlock = [
+        "",
+        "export function detectClient(): { name: string; version?: string; spoofed?: string | null; dev?: boolean; shortHash?: string; hash?: string | null; } {",
+        "    if (IS_DISCORD_DESKTOP) {",
+        "        return {",
+        '            name: "Discord Desktop",',
+        "            version: DiscordNative.app.getVersion(),",
+        "        };",
+        "    }",
+        "    if (IS_VESKTOP) {",
+        "        return {",
+        '            name: "Vesktop",',
+        "            version: VesktopNative.app.getVersion(),",
+        "        };",
+        "    }",
+        '    if ("legcord" in window) {',
+        "        return {",
+        '            name: "LegCord",',
+        "            version: window.legcord.version,",
+        "        };",
+        "    }",
+        "    return {",
+        "        // @ts-expect-error",
+        '        name: typeof unsafeWindow !== "undefined" ? "UserScript" : "Web",',
+        "    };",
+        "}",
+        ""
+    ].join(nl);
+    const anchor = "async function generateDebugInfoMessage()";
+    const idx = src.indexOf(anchor);
+    if (idx !== -1) {
+        return Buffer.from(src.slice(0, idx) + detectClientBlock + nl + src.slice(idx), "utf8");
+    }
+    return Buffer.from(src.trimEnd() + nl + detectClientBlock, "utf8");
+}
+
+function applyReactOverlay(buf) {
+    const src = buf.toString("utf8");
+    if (/\bexport function useFixedTimer\b/.test(src)) return buf;
+    const nl = src.includes("\r\n") ? "\r\n" : "\n";
+    const block = [
+        "",
+        "interface FixedTimerOpts {",
+        "    interval?: number;",
+        "    initialTime?: number;",
+        "}",
+        "",
+        "export function useFixedTimer({ interval = 1000, initialTime = Date.now() }: FixedTimerOpts) {",
+        "    const [time, setTime] = useState(Date.now() - initialTime);",
+        "",
+        "    useEffect(() => {",
+        "        const intervalId = setInterval(() => setTime(Date.now() - initialTime), interval);",
+        "",
+        "        return () => {",
+        "            clearInterval(intervalId);",
+        "        };",
+        "    }, [initialTime]);",
+        "",
+        "    return time;",
+        "}",
+        ""
+    ].join(nl);
+    return Buffer.from(src.trimEnd() + nl + block, "utf8");
+}
+
+function applyModalOverlay(buf) {
+    let src = buf.toString("utf8");
+    if (/\bexport const CloseButton\b/.test(src)) return buf;
+    const nl = src.includes("\r\n") ? "\r\n" : "\n";
+    if (!/\bfindComponentByCodeLazy\b/.test(src)) {
+        src = src.replace(
+            /import\s*\{([^}]+)\}\s*from\s*"@webpack";/,
+            (_, imports) => `import { ${imports.trim()}, findComponentByCodeLazy } from "@webpack";`
+        );
+    }
+    src = src.trimEnd() + nl + 'export const CloseButton = findComponentByCodeLazy("CLOSE_BUTTON_LABEL,icon:");' + nl;
+    return Buffer.from(src, "utf8");
+}
+
 function syncFromDir(upstreamDir, equicordDir, { dryRun = false } = {}) {
     const upFiles = walk(upstreamDir);
     if (Object.keys(upFiles).length === 0) {
@@ -436,6 +547,11 @@ function syncFromDir(upstreamDir, equicordDir, { dryRun = false } = {}) {
         ["pnpm-workspace.yaml", b => applyWorkspaceYamlOverlay(b, equicordDir)],
         ["src/main/csp/index.ts", b => applyCspOverlay(b, equicordDir)],
         ["packages/discord-types/enums/index.ts", b => applyEnumsIndexOverlay(b)],
+        ["scripts/build/buildWeb.mjs", b => applyBuildWebOverlay(b)],
+        ["src/main/utils/constants.ts", b => applyMainConstantsOverlay(b)],
+        ["src/plugins/_core/supportHelper.tsx", b => applySupportHelperOverlay(b)],
+        ["src/utils/react.tsx", b => applyReactOverlay(b)],
+        ["src/utils/modal.tsx", b => applyModalOverlay(b)],
         ["src/plugins/reviewDB/components/ReviewModal.tsx", b => applyExportOverlay(b, [[/^const (Paginator|requirePaginator)\b/gm, "export const $1"]])],
         ["src/plugins/anonymiseFileNames/index.tsx", b => applyExportOverlay(b, [[/^const tarExtMatcher\b/m, "export const tarExtMatcher"]])],
         ["src/plugins/_api/badges/index.tsx", b => applyExportOverlay(b, [[/^function BadgeContextMenu\b/m, "export function BadgeContextMenu"]])]

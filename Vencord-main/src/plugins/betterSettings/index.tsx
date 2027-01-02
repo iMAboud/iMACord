@@ -5,7 +5,6 @@
  */
 
 import { definePluginSettings } from "@api/Settings";
-import { disableStyle, enableStyle } from "@api/Styles";
 import { openSettingsTabModal, UpdaterTab } from "@components/settings";
 import { buildPluginMenuEntries, buildThemeMenuEntries, buildUpdaterMenuEntries } from "@plugins/vencordToolbox/menu";
 import { Devs } from "@utils/constants";
@@ -16,8 +15,6 @@ import definePlugin, { OptionType } from "@utils/types";
 import { findCssClassesLazy } from "@webpack";
 import { ComponentDispatch, FocusLock, Menu, useEffect, useRef } from "@webpack/common";
 import type { HTMLAttributes, ReactElement, ReactNode } from "react";
-
-import fullHeightStyle from "./fullHeightContext.css?managed";
 
 const cl = classNameFactory("");
 const Classes = findCssClassesLazy("animating", "baseLayer", "bg", "layer", "layers");
@@ -82,15 +79,6 @@ export default definePlugin({
     authors: [Devs.Kyuuhachi],
     tags: ["Appearance", "Customisation", "Organisation"],
     settings,
-
-    start() {
-        if (settings.store.organizeMenu)
-            enableStyle(fullHeightStyle);
-    },
-
-    stop() {
-        disableStyle(fullHeightStyle);
-    },
 
     patches: [
         {
