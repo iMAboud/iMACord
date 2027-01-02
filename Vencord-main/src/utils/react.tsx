@@ -25,6 +25,44 @@ export * from "./lazyReact";
 
 export const NoopComponent = () => null;
 
+/** Shallowly compares two objects for equality.
+ * Pass this to useStateFromStores as fourth argument if you return a new object each time.
+ */
+export function areStatesTheSame<T extends object>(prev: T, next: T): boolean {
+    if (prev === next) {
+        return true;
+    }
+
+    const keys = Object.keys(prev) as (keyof T)[];
+    if (keys.length !== Object.keys(next).length) {
+        return false;
+    }
+
+    return keys.every(key => Object.hasOwn(next, key) && Object.is(prev[key], next[key]));
+}
+
+/**
+ * Shallowly compares ordered arrays and tuples.
+ * Pass this to useStateFromStores as fourth argument if you return a new object each time
+ */
+export function areArraysTheSame(prev: readonly unknown[], next: readonly unknown[]): boolean {
+    if (prev === next) {
+        return true;
+    }
+
+    if (prev.length !== next.length) {
+        return false;
+    }
+
+    for (let i = 0; i < prev.length; i++) {
+        if (!Object.is(prev[i], next[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 /**
  * Check if a React node is a primitive (string, number, bigint, boolean, undefined)
  */
@@ -157,25 +195,6 @@ export function useTimer({ interval = 1000, deps = [] }: TimerOpts) {
     return time;
 }
 
-interface FixedTimerOpts {
-    interval?: number;
-    initialTime?: number;
-}
-
-export function useFixedTimer({ interval = 1000, initialTime = Date.now() }: FixedTimerOpts) {
-    const [time, setTime] = useState(Date.now() - initialTime);
-
-    useEffect(() => {
-        const intervalId = setInterval(() => setTime(Date.now() - initialTime), interval);
-
-        return () => {
-            clearInterval(intervalId);
-        };
-    }, [initialTime]);
-
-    return time;
-}
-
 export function useCleanupEffect(
     effect: () => void,
     deps?: React.DependencyList
@@ -193,4 +212,23 @@ export function useFluxSubscription(event: string, cb: (...args: any[]) => void)
         FluxDispatcher.subscribe(event, handler);
         return () => FluxDispatcher.unsubscribe(event, handler);
     }, [event]);
+}
+
+interface FixedTimerOpts {
+    interval?: number;
+    initialTime?: number;
+}
+
+export function useFixedTimer({ interval = 1000, initialTime = Date.now() }: FixedTimerOpts) {
+    const [time, setTime] = useState(Date.now() - initialTime);
+
+    useEffect(() => {
+        const intervalId = setInterval(() => setTime(Date.now() - initialTime), interval);
+
+        return () => {
+            clearInterval(intervalId);
+        };
+    }, [initialTime]);
+
+    return time;
 }

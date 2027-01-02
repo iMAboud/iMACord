@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-import { filters, mapMangledModuleLazy } from "@webpack";
+import { filters, mapMangledModuleLazy, findComponentByCodeLazy } from "@webpack";
 import { closeAllModals, closeModal, openMediaModal, openModal, openModalLazy } from "@webpack/common";
 
 import { LazyComponent } from "./react";
@@ -69,3 +69,4 @@ export {
     /** @deprecated Migrate to new Modals */
     openModalLazy
 };
+export const CloseButton = findComponentByCodeLazy("CLOSE_BUTTON_LABEL,icon:");

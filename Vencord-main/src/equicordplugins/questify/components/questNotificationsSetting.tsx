@@ -5,12 +5,12 @@
  */
 
 import { type AudioPlayerInterface, createAudioPlayer, defaultAudioNames } from "@api/AudioPlayer";
+import { getQuestifySettings, useQuestifySettings } from "@equicordplugins/questify/settings/access";
+import { startAutoFetchingQuests } from "@equicordplugins/questify/settings/fetching";
+import { q } from "@equicordplugins/questify/utils/ui";
 import { useEffect, useMemo, useRef, useState } from "@webpack/common";
 import type { JSX, MouseEvent } from "react";
 
-import { getQuestifySettings, useQuestifySettings } from "../settings/access";
-import { startAutoFetchingQuests } from "../settings/fetching";
-import { q } from "../utils/ui";
 import { ManaSelectFormattedOption, ManaSelectOption, SettingsCard, SettingsDescription, SettingsHeader, SettingsRow, SettingsRowItem, SettingsSelect, SettingsSlider, SettingsSubheader, SettingsSubtleSwitch } from "./shared";
 
 const questFetchIntervalOptions = [
@@ -285,7 +285,7 @@ export function QuestNotificationsSetting(): JSX.Element {
                 tooltip={{
                     position: "top",
                     text: "Some Quests are excluded from your available Quests list due to region or platform restrictions."
-                        + "\n\nWhen enabled, Questify will fetch their Quest configs, apply your included Quest and reward type filters, print the resolved excluded Quest data to console, and show a separate notification for matching excluded Quests."
+                        + "\n\nWhen enabled, Questify will fetch their Quest configs, apply your Quest Relevancy filters, print the resolved excluded Quest data to console, and show a separate notification for matching excluded Quests."
                 }}
             />
             <SettingsRow>
@@ -304,7 +304,7 @@ export function QuestNotificationsSetting(): JSX.Element {
                         tooltip={{
                             position: "top",
                             text: "Some Quests are excluded from your available Quests list due to region or platform restrictions."
-                                + "\n\nWhen a sound is selected, Questify will fetch their Quest configs, apply your included Quest and reward type filters, print the resolved excluded Quest data to console, and play this sound for matching excluded Quests."
+                                + "\n\nWhen a sound is selected, Questify will fetch their Quest configs, apply your Quest Relevancy filters, print the resolved excluded Quest data to console, and play this sound for matching excluded Quests."
                         }}
                     />
                 </SettingsRowItem>

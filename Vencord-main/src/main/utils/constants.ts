@@ -28,6 +28,7 @@ export const SETTINGS_DIR = join(DATA_DIR, "settings");
 export const THEMES_DIR = join(DATA_DIR, "themes");
 export const USER_PLUGINS_DIR = join(DATA_DIR, "userplugins");
 export const DIST_DIR = join(DATA_DIR, "dist");
+export const EXTENSION_CACHE_DIR = join(DATA_DIR, "ExtensionCache");
 export const QUICK_CSS_PATH = join(SETTINGS_DIR, "quickCss.css");
 export const SETTINGS_FILE = join(SETTINGS_DIR, "settings.json");
 export const NATIVE_SETTINGS_FILE = join(SETTINGS_DIR, "native-settings.json");

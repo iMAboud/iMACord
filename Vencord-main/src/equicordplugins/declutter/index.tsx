@@ -201,7 +201,7 @@ export default definePlugin({
             // Avatar decoration
             find: "isAvatarDecorationAnimating:",
             replacement: {
-                match: /(?<=\{avatarDecoration:.{0,40}?)(void 0!==\i\?\i:)\i(?=\)?,canAnimate:)/,
+                match: /(?<=\{avatarDecoration:.{0,40}?)(void 0!==\i\?\i:)\i/,
                 replace: "$1null",
             },
             predicate: () => settings.store.removeAvatarDecoration && !isPluginEnabled(decor.name),
@@ -231,7 +231,7 @@ export default definePlugin({
                     predicate: () => settings.store.removeNameplate,
                 },
                 {
-                    match: /let\{ref:\i,speaking:\i,playingSoundboard:\i,voiceDb:/,
+                    match: /let(?: \i,\i,)?\{ref:\i,speaking:\i,playingSoundboard:\i,voiceDb:/,
                     replace: "arguments[0].nameplate=null;$&",
                     predicate: () => settings.store.removeNameplate,
                 },
@@ -241,9 +241,9 @@ export default definePlugin({
             // Nameplate
             find: ".MINI_PREVIEW,[",
             replacement: {
-                match: /function \i\((\i)\)\{(?=let.{0,5}\{nameplate:\i,)/,
+                match: /(?<=useReducedMotion\),.{0,50})useRef\(null==\i\);/,
                 replace:
-                    '$&if($1.placement!=="preview"&&$1.placement!=="mini_preview")return null;',
+                    '$&if(arguments[0].placement!=="preview"&&arguments[0].placement!=="mini_preview")return null;',
             },
             predicate: () => settings.store.removeNameplate,
         },
@@ -307,7 +307,7 @@ export default definePlugin({
             find: "#{intl::L99HQm::raw}",
             replacement: [
                 {
-                    match: /(?=\i&&\(0,\i\.jsxs?\)\(\i,\{action:"PRESS_VIEW_BADGES")/,
+                    match: /(?=(?:\i&&)?\(0,\i\.jsxs?\)\(\i,\{action:"PRESS_VIEW_BADGES")/,
                     replace: "false&&",
                     predicate: () => settings.store.removeAccountPopoutBadges,
                 },
@@ -375,8 +375,9 @@ export default definePlugin({
             // ? Another button tooltips
             find: "#{intl::USER_SETTINGS_WITH_BUILD_OVERRIDE}",
             replacement: {
-                match: /tooltipText:\i,tooltipPositionKey/,
-                replace: "tooltipText:void 0,tooltipPositionKey",
+                // without stable compat: /tooltipText:\i\?\i:\i(?=,tooltipShouldShow:)/
+                match: /tooltipText:(?:\i\?\i:)?\i(?=,(?:tooltipShouldShow:!\i,)?tooltipPositionKey:)/,
+                replace: "tooltipText:void 0",
             },
             predicate: () => settings.store.removeButtonTooltips,
         },
@@ -446,7 +447,7 @@ export default definePlugin({
         },
         {
             // Gift button
-            find: '"sticker")',
+            find: '"sticker"))',
             replacement: {
                 match: /&&\i\.push\(\([^&]*?,"gift"\)\)/,
                 replace: "",
@@ -457,7 +458,7 @@ export default definePlugin({
             // Emoji list
             find: "#{intl::EMOJI_PICKER_EXPAND_EMOJI_SECTION}),size:",
             replacement: {
-                match: /(\i)=\i\|\|!\i&&\i.\i.isEmojiCategoryNitroLocked\(\{[^}]*\}\);/,
+                match: /(\i)=!\i&&\(\i\|\|!\i&&\i\.\i\.isEmojiCategoryNitroLocked\(\{[^}]*\}\)\);/,
                 replace: "$&$1||",
             },
             predicate: () => settings.store.removeUnavailableEmojiPicker,

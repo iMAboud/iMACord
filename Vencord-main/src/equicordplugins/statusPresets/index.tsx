@@ -21,6 +21,7 @@ import "./style.css";
 import { definePluginSettings } from "@api/Settings";
 import { getUserSettingLazy } from "@api/UserSettings";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { TrashIcon } from "@components/Icons";
 import { Devs } from "@utils/constants";
 import { proxyLazy } from "@utils/lazy";
 import { useForceUpdater } from "@utils/react";
@@ -100,6 +101,8 @@ const StatusSubMenuComponent = () => {
                         <Menu.MenuItem
                             id={"status-presets-delete-" + index}
                             label="Delete Preset"
+                            icon={TrashIcon}
+                            leadingAccessory={{ type: "icon", icon: TrashIcon }}
                             action={() => {
                                 const newPresets = JSON.parse(JSON.stringify(settings.store.StatusPresets));
                                 delete newPresets[status.text];
@@ -141,8 +144,15 @@ export default definePlugin({
         {
             find: "#{intl::STATUS_MENU_LABEL}",
             replacement: {
-                match: /(popoutContainerRef:\i,scrollerRef:\i.{0,50}\}\))(?=\])/,
-                replace: "$1,$self.render()"
+                match: /\}\)\}\),.{0,100}children:\[\i,\i,\i/,
+                replace: "$&,$self.render()"
+            }
+        },
+        {
+            find: "#{intl::STATUS_MENU_LABEL}",
+            replacement: {
+                match: /\.TAKE_ACTION\),\i\(\)\},ref:\i\}\),\i,\i,\i,\i/,
+                replace: "$&,$self.render()"
             }
         },
         {

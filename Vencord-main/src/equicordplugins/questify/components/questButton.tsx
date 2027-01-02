@@ -6,18 +6,18 @@
 
 import { plugins } from "@api/PluginManager";
 import { ServerListItem, type ServerListItemBadgeProps } from "@api/ServerList";
+import { useQuestifySettings } from "@equicordplugins/questify/settings/access";
+import type { QuestButtonAction, QuestButtonDisplayMode, QuestButtonIndicatorMode } from "@equicordplugins/questify/settings/def";
+import { getIgnoredQuestIDs, hasIgnorableQuests, ignoreAllQuests, resetIgnoredQuests } from "@equicordplugins/questify/settings/ignoredQuests";
+import { rerenderQuests, useQuestRerender } from "@equicordplugins/questify/settings/rerender";
+import { initialQuestDataFetched } from "@equicordplugins/questify/state";
+import { getActiveAutoCompletes, getQueueableAutoCompleteQuests, isProcessingQuests, isQuestEnrollmentRateLimited, isSimultaneousAutoCompleteEnabled, processQuests, stopAllAutoCompletes } from "@equicordplugins/questify/utils/completion";
+import { fetchAndAlertQuests } from "@equicordplugins/questify/utils/fetching";
+import { QL } from "@equicordplugins/questify/utils/logging";
+import { decimalToRGB, isDarkish, leftClick, middleClick, q, QUEST_PAGE, rightClick } from "@equicordplugins/questify/utils/ui";
 import { ContextMenuApi, Menu, NavigationRouter, useState } from "@webpack/common";
 import type { JSX, MouseEvent } from "react";
 
-import { useQuestifySettings } from "../settings/access";
-import type { QuestButtonAction, QuestButtonDisplayMode, QuestButtonIndicatorMode } from "../settings/def";
-import { getIgnoredQuestIDs, ignoreAllQuests, resetIgnoredQuests } from "../settings/ignoredQuests";
-import { rerenderQuests, useQuestRerender } from "../settings/rerender";
-import { initialQuestDataFetched } from "../state";
-import { getActiveAutoCompletes, getQueueableAutoCompleteQuests, isProcessingQuests, isQuestEnrollmentRateLimited, processQuests, stopAllAutoCompletes } from "../utils/completion";
-import { fetchAndAlertQuests } from "../utils/fetching";
-import { QL } from "../utils/logging";
-import { decimalToRGB, isDarkish, leftClick, middleClick, q, QUEST_PAGE, rightClick } from "../utils/ui";
 import { openQuestifySettingsModal } from "./settingsModal";
 
 interface QuestButtonViewProps {
@@ -131,8 +131,12 @@ export function QuestButtonContextMenu({ dummy = false }: { dummy?: boolean; }):
     useQuestRerender();
 
     const settings = useQuestifySettings([
-        "questButtonBadgeCount",
-        "autoCompleteQuestsSimultaneously",
+        "autoCompleteQuestCombinations",
+        "hiddenQuestCombinations",
+        "hiddenQuestStatuses",
+        "hiddenQuestTerms",
+        "hideNonAutoCompletableQuests",
+        "ignoredQuestIDs",
         "usedKonamiCode",
         "allowChangingDangerousSettings",
         "autoEnrollQuests",
@@ -142,10 +146,10 @@ export function QuestButtonContextMenu({ dummy = false }: { dummy?: boolean; }):
     ]);
 
     const navId = q(dummy ? "dummy-quest-button-context-menu" : "quest-button-context-menu");
-    const markAllIgnoredDisabled = dummy || settings.questButtonBadgeCount <= 0;
+    const markAllIgnoredDisabled = dummy || !hasIgnorableQuests();
     const resetIgnoredDisabled = dummy || getIgnoredQuestIDs().length <= 0;
     const noneAutoCompletable = getQueueableAutoCompleteQuests().length <= 0;
-    const queueAllQuestsVisible = !settings.autoCompleteQuestsSimultaneously && !noneAutoCompletable;
+    const queueAllQuestsVisible = !isSimultaneousAutoCompleteEnabled() && !noneAutoCompletable;
     const enrollmentRateLimited = isQuestEnrollmentRateLimited();
     const queueAllQuestsInProgress = isProcessingQuests();
     const queueAllQuestsDisabled = dummy || queueAllQuestsInProgress || enrollmentRateLimited;

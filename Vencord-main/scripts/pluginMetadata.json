@@ -32,9 +32,9 @@
       "source": "vencord",
       "addedAt": 1678540712
     },
-    "autodndwhileplaying.discorddesktop": {
+    "autodndwhileplaying.desktop": {
       "source": "vencord",
-      "addedAt": 1759193497
+      "addedAt": 1798075095
     },
     "betterfolders": {
       "source": "vencord",
@@ -710,6 +710,10 @@
       "source": "equicord",
       "addedAt": 1785983767
     },
+    "autowatchstreams": {
+      "source": "equicord",
+      "addedAt": 1798729656
+    },
     "autozipper": {
       "source": "equicord",
       "addedAt": 1761185611
@@ -750,6 +754,10 @@
       "source": "equicord",
       "addedAt": 1781569651
     },
+    "bettergifload": {
+      "source": "equicord",
+      "addedAt": 1798729656
+    },
     "betterimageeditor": {
       "source": "equicord",
       "addedAt": 1789322336
@@ -769,6 +777,10 @@
     "betterpolldetails": {
       "source": "equicord",
       "addedAt": 1794620227
+    },
+    "bettertimemention": {
+      "source": "equicord",
+      "addedAt": 1798729656
     },
     "blockkeywords": {
       "source": "equicord",
@@ -898,6 +910,10 @@
       "source": "equicord",
       "addedAt": 1794403275
     },
+    "editeverything": {
+      "source": "equicord",
+      "addedAt": 1798729656
+    },
     "equissant": {
       "source": "equicord",
       "addedAt": 1742232372
@@ -933,6 +949,14 @@
     "fixfileextensions": {
       "source": "equicord",
       "addedAt": 1730009261
+    },
+    "flattencopyserverinfo": {
+      "source": "equicord",
+      "addedAt": 1798729656
+    },
+    "foldernotificationsettings": {
+      "source": "equicord",
+      "addedAt": 1798729656
     },
     "followvoiceuser": {
       "source": "equicord",
@@ -993,6 +1017,10 @@
     "hidechatbuttons": {
       "source": "equicord",
       "addedAt": 1730132234
+    },
+    "hidegroupdms": {
+      "source": "equicord",
+      "addedAt": 1798729656
     },
     "hidemessages": {
       "source": "equicord",
@@ -1070,6 +1098,10 @@
       "source": "equicord",
       "addedAt": 1744201625
     },
+    "lastonline": {
+      "source": "equicord",
+      "addedAt": 1798729656
+    },
     "limitlessscreenshare": {
       "source": "equicord",
       "addedAt": 1780498312
@@ -1126,6 +1158,10 @@
       "source": "equicord",
       "addedAt": 1771363423
     },
+    "mobilepush": {
+      "source": "equicord",
+      "addedAt": 1798729656
+    },
     "morecommands": {
       "source": "equicord",
       "addedAt": 1748526607
@@ -1145,6 +1181,10 @@
     "musiccontrols": {
       "source": "equicord",
       "addedAt": 1754763607
+    },
+    "mutebeep.discorddesktop": {
+      "source": "equicord",
+      "addedAt": 1798729656
     },
     "neverpausepreviews": {
       "source": "equicord",
@@ -1170,9 +1210,17 @@
       "source": "equicord",
       "addedAt": 1748134443
     },
+    "noticedismisser": {
+      "source": "equicord",
+      "addedAt": 1798729656
+    },
     "notificationtitle.discorddesktop": {
       "source": "equicord",
       "addedAt": 1755883072
+    },
+    "openinmpv": {
+      "source": "equicord",
+      "addedAt": 1798729656
     },
     "orbolaybridge": {
       "source": "equicord",
@@ -1214,9 +1262,17 @@
       "source": "equicord",
       "addedAt": 1713378587
     },
+    "randomentrancesounds": {
+      "source": "equicord",
+      "addedAt": 1798729656
+    },
     "randomvoice": {
       "source": "equicord",
       "addedAt": 1742190140
+    },
+    "reactionsearch": {
+      "source": "equicord",
+      "addedAt": 1798729656
     },
     "reactiontimestamps": {
       "source": "equicord",
@@ -1246,6 +1302,10 @@
       "source": "equicord",
       "addedAt": 1772901281
     },
+    "rolecolorpalette": {
+      "source": "equicord",
+      "addedAt": 1798729656
+    },
     "rpceditor": {
       "source": "equicord",
       "addedAt": 1738352834
@@ -1257,6 +1317,10 @@
     "scheduledmessages": {
       "source": "equicord",
       "addedAt": 1764893221
+    },
+    "searcheverywhere": {
+      "source": "equicord",
+      "addedAt": 1798729656
     },
     "searchfix": {
       "source": "equicord",
@@ -1488,6 +1552,10 @@
       "source": "imcord",
       "addedAt": 1791917497
     },
+    "imaboud": {
+      "source": "imcord",
+      "addedAt": 1798906462
+    },
     "imamenu": {
       "source": "imcord",
       "addedAt": 1790924006
@@ -1495,6 +1563,14 @@
     "mbdm": {
       "source": "imcord",
       "addedAt": 1791056834
+    },
+    "messagearchive": {
+      "source": "imcord",
+      "addedAt": 1798906462
+    },
+    "messagetranslator": {
+      "source": "imcord",
+      "addedAt": 1798906462
     },
     "multistreampopout": {
       "source": "imcord",

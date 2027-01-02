@@ -29,6 +29,7 @@ const ctxMenuPatch: NavContextMenuPatchCallback = (children, props) => {
         <Menu.MenuItem
             id="vc-upload-clip-file"
             iconLeft={CloudUploadIcon}
+            leadingAccessory={{ type: "icon", icon: CloudUploadIcon }}
             label="Upload Clip File"
             action={() => openUploadClipFileModal(props.channel.id)}
         />
@@ -46,7 +47,7 @@ export default definePlugin({
             find: '"ChannelAttachmentUpload"',
             replacement: {
                 match: /(?<=description:\i,spoiler:\i.{0,160},\{children:\[)/,
-                replace: "$&$self.UploadClipFileButton(arguments[0]),"
+                replace: "$&$self.renderUploadClipFileButton(arguments[0]),"
             }
         }
     ],
@@ -57,7 +58,7 @@ export default definePlugin({
 
     stop: abortActiveClipUploads,
 
-    UploadClipFileButton: ErrorBoundary.wrap(({ channelId, clip }: ClipUploadActionProps) => {
+    renderUploadClipFileButton: ErrorBoundary.wrap(({ channelId, clip }: ClipUploadActionProps) => {
         if (!clip) return null;
 
         return (

@@ -9,6 +9,7 @@ import { DataStore } from "@api/index";
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { StickerIcon } from "@components/Icons";
 import { Devs } from "@utils/constants";
 import { classes } from "@utils/misc";
 import definePlugin, { OptionType } from "@utils/types";
@@ -104,6 +105,8 @@ function buildMenuItem(name) {
             id="add-sticker-block"
             key="add-sticker-block"
             label={(isStickerBlocked(name)) ? "Unblock Sticker" : "Block Sticker"}
+            icon={StickerIcon}
+            leadingAccessory={{ type: "icon", icon: StickerIcon }}
             action={() => toggleBlock(name)}
         />
     );
@@ -138,7 +141,7 @@ export default definePlugin({
             find: ".STICKERS_CONSTANTS_STICKER_DIMENSION)",
             replacement: {
                 match: /}\),\(\i\?\?(\i)\)\.name\]\}\);/,
-                replace: "$& if($self.isBlocked($1.id)) return($self.blockedComponent($1));"
+                replace: "$& if($self.isBlocked($1.id)) return($self.renderBlockedComponent($1));"
             }
         }
     ],
@@ -156,6 +159,6 @@ export default definePlugin({
 
         return false;
     },
-    blockedComponent: ErrorBoundary.wrap(blockedComponentRender, { fallback: () => <p style={{ color: "red" }}>Failed to render :(</p> }),
+    renderBlockedComponent: ErrorBoundary.wrap(blockedComponentRender, { fallback: () => <p style={{ color: "red" }}>Failed to render :(</p> }),
     settings,
 });
